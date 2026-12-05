@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.storage
+.storage-test
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+*.tsbuildinfo
+next-env.d.ts

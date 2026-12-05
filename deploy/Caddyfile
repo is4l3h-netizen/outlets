@@ -1,0 +1,27 @@
+# HTTPS for the platform host, every store subdomain and custom domains.
+# Certificates are issued on first visit, only for hosts the app confirms
+# (/api/tls-check), so nobody can make the server request certificates for
+# random names.
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		ask http://web:3000/api/tls-check
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy web:3000
+}
