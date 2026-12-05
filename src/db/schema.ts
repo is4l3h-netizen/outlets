@@ -683,3 +683,16 @@ export const aiCallLog = pgTable(
   },
   (t) => [index("ai_call_store_created").on(t.storeId, t.createdAt)],
 );
+
+/** A store's own AI provider account, entered by the owner in the dashboard. The key is sealed with MASTER_KEY. */
+export const storeAiSetting = pgTable("store_ai_setting", {
+  storeId: uuid("store_id")
+    .primaryKey()
+    .references(() => store.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  apiKeyEnc: text("api_key_enc").notNull(),
+  /** Last 4 characters, shown in the dashboard so the owner can tell which key is saved. */
+  keyHint: text("key_hint").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

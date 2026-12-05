@@ -55,8 +55,9 @@ async function draftAction(form: FormData) {
   try {
     const r = await draftProductCopy(ctx, {
       image: image instanceof File && image.size > 0 ? { data: Buffer.from(await image.arrayBuffer()), contentType: image.type } : undefined,
+      keywords: String(form.get("aiKeywords") ?? ""),
+      brief: String(form.get("aiBrief") ?? ""),
       name: String(form.get("aiName") ?? ""),
-      notes: String(form.get("aiNotes") ?? ""),
       type: form.get("aiType") === "digital" ? "digital" : "physical",
     });
     id = r.id;
@@ -117,13 +118,14 @@ export default async function Products({ searchParams }: { searchParams: Promise
         <form action={draftAction} className="card grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <h2 className="font-semibold">اكتب صفحة المنتج بالذكاء الاصطناعي</h2>
-            <p className="text-sm text-stone-600">ارفع صورة المنتج وأضف ما تعرفه عنه، ونقترح الاسم والوصف والمزايا ونص الصورة وحقول محركات البحث. تراجع المسودة وتعدلها قبل الحفظ. ({aiUsage.calls} من {aiUsage.limit} هذا الشهر)</p>
+            <p className="text-sm text-stone-600">اكتب كلمات مفتاحية أو وصفاً مختصراً بكلماتك، ونبني عليها الاسم والوصف والمزايا وحقول محركات البحث. تراجع المسودة وتعدلها قبل الحفظ. ({aiUsage.calls} من {aiUsage.limit} هذا الشهر)</p>
           </div>
-          <label className="block"><span className="label">صورة المنتج</span><input name="aiImage" type="file" accept="image/jpeg,image/png,image/webp" className="input" /></label>
-          <label className="block"><span className="label">النوع</span><select name="aiType" className="input"><option value="physical">عيني</option><option value="digital">رقمي</option></select></label>
+          <label className="block sm:col-span-2"><span className="label">الكلمات المفتاحية</span><input name="aiKeywords" className="input" placeholder="عباية، كريب، سوداء، واسعة، يومية" /></label>
+          <label className="block sm:col-span-2"><span className="label">وصف مختصر</span><textarea name="aiBrief" className="input" rows={3} placeholder="عباية كريب سوداء بقصة واسعة وأكمام مطرزة، مناسبة للدوام والمشاوير" /></label>
           <label className="block"><span className="label">اسم مبدئي (اختياري)</span><input name="aiName" className="input" /></label>
-          <label className="block"><span className="label">ملاحظات: الخامة، المقاسات، الاستخدام (اختياري)</span><input name="aiNotes" className="input" /></label>
-          <button className="btn-secondary sm:col-span-2">اقترح المحتوى</button>
+          <label className="block"><span className="label">النوع</span><select name="aiType" className="input"><option value="physical">عيني</option><option value="digital">رقمي</option></select></label>
+          <label className="block sm:col-span-2"><span className="label">صورة المنتج (اختيارية، تساعد في التفاصيل ونص الصورة وتُرفق بالمنتج)</span><input name="aiImage" type="file" accept="image/jpeg,image/png,image/webp" className="input" /></label>
+          <button className="btn-secondary sm:col-span-2">اكتب المسودة</button>
         </form>
       )}
       {canWrite && (

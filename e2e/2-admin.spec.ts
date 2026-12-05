@@ -36,18 +36,24 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
     await refund.click();
     await expect(page.getByText(/مسترد/).first()).toBeVisible();
   }
-  // AI draft from a photo → review → save as a product with the photo attached.
+  // AI draft from the merchant's keywords (+ optional photo) → review → save with the photo attached.
   await page.getByRole("link", { name: "المنتجات" }).click();
   const png = await sharp({ create: { width: 800, height: 800, channels: 3, background: "#222" } }).png().toBuffer();
   await page.locator('input[name="aiImage"]').setInputFiles({ name: "abaya.png", mimeType: "image/png", buffer: png });
-  await page.getByLabel("اسم مبدئي (اختياري)").fill("مبخرة نحاسية");
-  await page.getByRole("button", { name: "اقترح المحتوى" }).click();
+  await page.getByLabel("الكلمات المفتاحية").fill("مبخرة نحاسية، عود، بخور");
+  await page.getByLabel("وصف مختصر").fill("مبخرة من النحاس للمجالس");
+  await page.getByRole("button", { name: "اكتب المسودة" }).click();
   await expect(page.getByText(/مسودة مقترحة من الذكاء الاصطناعي/)).toBeVisible();
   await expect(page.getByLabel("الاسم بالعربية")).toHaveValue("مبخرة نحاسية");
   await expect(page.getByLabel("الوصف")).toHaveValue(/• /);
   await page.getByLabel("السعر (ر.س شامل الضريبة)").fill("120");
   await page.getByRole("button", { name: "حفظ كمسودة" }).click();
   await expect(page.getByRole("link", { name: "مبخرة نحاسية" }).first()).toBeVisible();
+
+  // The owner can enter the store's own AI key in settings.
+  await page.goto("/admin/settings#ai");
+  await expect(page.getByRole("heading", { name: /الذكاء الاصطناعي/ })).toBeVisible();
+  await expect(page.getByText(/تستخدم الآن رصيد المنصة: 1 من/)).toBeVisible();
 
   await page.getByRole("link", { name: "سجل التدقيق" }).click();
   await expect(page.getByText("member.added").first()).toBeVisible();

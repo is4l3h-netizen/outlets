@@ -6,6 +6,31 @@ import { dashboardSummary } from "@/modules/backoffice";
 import { AppError } from "@/lib/errors";
 import { env } from "@/lib/env";
 import { hasShippingConnection, saveShippingConnection } from "@/modules/shipping";
+import { getStoreAiSetting, PROVIDER_LABELS, providers, removeStoreAiSetting, saveStoreAiSetting, setStoreAiModel, usageThisMonth } from "@/modules/ai";
+
+const errUrl = (e: unknown, fallback: string) => `/admin/settings?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : e && typeof e === "object" && "issues" in e ? "تحقق من الحقول" : fallback)}#ai`;
+
+async function saveAiAction(form: FormData) {
+  "use server";
+  const ctx = await requireCtx("ai.keys");
+  const g = (k: string) => String(form.get(k) ?? "").trim();
+  try {
+    if (g("apiKey")) await saveStoreAiSetting(ctx, { provider: g("provider"), model: g("model"), apiKey: g("apiKey") });
+    else await setStoreAiModel(ctx, g("model"));
+  } catch (e) {
+    redirect(errUrl(e, "تعذر حفظ إعدادات الذكاء الاصطناعي"));
+  }
+  revalidatePath("/admin/settings");
+  redirect("/admin/settings?saved=1#ai");
+}
+
+async function removeAiAction() {
+  "use server";
+  const ctx = await requireCtx("ai.keys");
+  await removeStoreAiSetting(ctx);
+  revalidatePath("/admin/settings");
+  redirect("/admin/settings?saved=1#ai");
+}
 
 async function saveShippingAction(form: FormData) {
   "use server";
@@ -54,6 +79,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const { error, saved } = await searchParams;
   const s = await dashboardSummary(ctx);
   const shippingConnected = await hasShippingConnection(ctx.storeId);
+  const ai = await getStoreAiSetting(ctx.storeId);
+  const aiUsage = await usageThisMonth(ctx.storeId);
   return (
     <div className="grid gap-5">
       <h1 className="text-2xl font-bold">حساب الدفع (ميسر)</h1>
@@ -91,6 +118,35 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <label className="block sm:col-span-2"><span className="label">تفاصيل العنوان</span><input name="pickupDetails" className="input" /></label>
         <button className="btn sm:col-span-2">حفظ إعدادات الشحن</button>
       </form>
+
+      <h2 id="ai" className="mt-4 text-xl font-bold">الذكاء الاصطناعي (كتابة صفحات المنتجات)</h2>
+      <p className="text-sm text-stone-600">
+        {ai
+          ? `مربوط بحسابك لدى ${PROVIDER_LABELS[ai.provider] ?? ai.provider}، المفتاح المنتهي بـ ${ai.keyHint}. الاستهلاك يُحتسب على حسابك لدى المزود.`
+          : `تستخدم الآن رصيد المنصة: ${aiUsage.calls} من ${aiUsage.limit} مسودة هذا الشهر. أضف مفتاحك لتستخدم حسابك بلا حد.`}{" "}
+        المفتاح يُشفَّر ولا يُعرض بعد الحفظ، ونتحقق منه لدى المزود قبل حفظه.
+      </p>
+      <form action={saveAiAction} className="card grid gap-3 sm:grid-cols-2">
+        <label className="block"><span className="label">المزود</span>
+          <select name="provider" className="input" defaultValue={ai?.provider ?? "anthropic"}>
+            {Object.keys(providers).map((p) => <option key={p} value={p}>{PROVIDER_LABELS[p] ?? p}</option>)}
+          </select>
+        </label>
+        <label className="block"><span className="label">النموذج</span>
+          <select name="model" className="input" defaultValue={ai?.model ?? "claude-opus-5-5"}>
+            {Object.values(providers).flatMap((p) => p.models ?? []).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </label>
+        <label className="block sm:col-span-2"><span className="label">مفتاح API {ai && "(اتركه فارغًا لتغيير النموذج فقط)"}</span>
+          <input name="apiKey" type="password" className="input" dir="ltr" autoComplete="off" placeholder={ai ? `••••${ai.keyHint}` : "sk-ant-…"} required={!ai} />
+        </label>
+        <button className="btn sm:col-span-2">حفظ إعدادات الذكاء الاصطناعي</button>
+      </form>
+      {ai && (
+        <form action={removeAiAction}>
+          <button className="btn-secondary">حذف المفتاح والعودة لرصيد المنصة</button>
+        </form>
+      )}
     </div>
   );
 }

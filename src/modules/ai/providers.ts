@@ -10,6 +10,8 @@ import type { z } from "zod";
 export type ImageInput = { mediaType: "image/jpeg" | "image/png" | "image/webp"; base64: string };
 
 export type GenerateRequest<S extends z.ZodType> = {
+  /** The store's own key; absent → the platform's key from the environment. */
+  apiKey?: string;
   model: string;
   effort: "low" | "medium" | "high" | "xhigh" | "max";
   maxTokens: number;
@@ -25,7 +27,11 @@ export type GenerateResult<T> =
 
 export interface AiProvider {
   name: string;
+  /** Models a store may choose for this provider, cheapest last. */
+  models?: { id: string; label: string }[];
   generate<S extends z.ZodType>(req: GenerateRequest<S>): Promise<GenerateResult<z.infer<S>>>;
+  /** Checks a key without spending tokens. Resolves true if usable. */
+  verifyKey?(apiKey: string, model: string): Promise<boolean>;
 }
 
 /** USD per million tokens [input, output] for cost estimates in the call log. */
@@ -42,12 +48,36 @@ export function costMicroUsd(model: string, inputTokens: number, outputTokens: n
   return Math.round(inputTokens * i + outputTokens * o); // tokens × $/M = µ$
 }
 
-let client: Anthropic | undefined;
+const clients = new Map<string, Anthropic>();
+function anthropic(apiKey?: string) {
+  const k = apiKey ?? "";
+  let c = clients.get(k);
+  if (!c) {
+    if (clients.size > 500) clients.clear();
+    c = new Anthropic({ timeout: 90_000, ...(apiKey ? { apiKey } : {}) });
+    clients.set(k, c);
+  }
+  return c;
+}
 
 export const anthropicProvider: AiProvider = {
   name: "anthropic",
+  models: [
+    { id: "claude-opus-5-5", label: "Claude Opus 5.5 (أعلى جودة)" },
+    { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (متوازن)" },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (الأرخص)" },
+  ],
+  async verifyKey(apiKey, model) {
+    try {
+      await anthropic(apiKey).models.retrieve(model);
+      return true;
+    } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.NotFoundError) return false;
+      throw e;
+    }
+  },
   async generate(req) {
-    client ??= new Anthropic({ timeout: 90_000 });
+    const client = anthropic(req.apiKey);
     const res = await client.beta.messages.parse({
       model: req.model,
       max_tokens: req.maxTokens,
@@ -76,12 +106,15 @@ export const anthropicProvider: AiProvider = {
 export const fakeProvider: AiProvider = {
   name: "fake",
   async generate(req) {
-    const hint = req.prompt.match(/الاسم المقترح من التاجر: (.+)/)?.[1]?.trim() || "منتج";
+    const hint =
+      req.prompt.match(/الاسم المقترح من التاجر: (.+)/)?.[1]?.trim() ||
+      req.prompt.match(/الكلمات المفتاحية من التاجر[^:]*: ([^،,\n]+)/)?.[1]?.trim() ||
+      "منتج";
     const output = {
       titleAr: hint,
       titleEn: "Product",
       slug: `draft-${Math.random().toString(36).slice(2, 8)}`,
-      descriptionAr: `${hint} مصنوع بعناية ليناسب استخدامك اليومي. (مسودة تجريبية: فعّل مزود الذكاء الاصطناعي للحصول على وصف حقيقي من الصورة.)`,
+      descriptionAr: `${hint} مصنوع بعناية ليناسب استخدامك اليومي. (مسودة تجريبية: فعّل مزود الذكاء الاصطناعي للحصول على وصف حقيقي مبني على كلماتك.)`,
       highlights: ["خامة مريحة", "تصميم أنيق", "مناسب للمناسبات"],
       imageAltAr: `صورة ${hint}`,
       seoTitleAr: hint,

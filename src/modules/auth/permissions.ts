@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   "customers.export": ["owner", "manager"],
   "finance.read": ["owner", "manager", "charity_admin"],
   "payments.keys": ["owner"],
+  "ai.keys": ["owner"],
   "billing.manage": ["owner"],
   "team.manage": ["owner"],
   "domains.manage": ["owner"],

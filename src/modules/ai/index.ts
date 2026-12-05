@@ -5,14 +5,17 @@
  * Output is always a draft that a person reviews before it is saved.
  *
  * First task: product_copy — Arabic title, description, highlights, image alt
- * text and SEO fields from a product photo plus the merchant's notes.
+ * text and SEO fields built on the merchant's keywords and short description
+ * (a photo is optional extra context).
  */
 import { and, eq, gte, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { platformDb, withStore } from "@/db/client";
-import { aiCallLog, aiTaskConfig } from "@/db/schema";
+import { aiCallLog, aiTaskConfig, storeAiSetting } from "@/db/schema";
 import { env } from "@/lib/env";
+import { openSecret, sealSecret } from "@/lib/crypto";
+import { audit } from "../tenancy";
 import { AppError } from "@/lib/errors";
 import { assertPermission } from "../auth";
 import type { Actor } from "../catalog";
@@ -35,15 +38,77 @@ export type ProductCopy = z.infer<typeof productCopySchema>;
 
 const PRODUCT_COPY_SYSTEM = `أنت كاتب محتوى لمتاجر إلكترونية سعودية. تكتب بالعربية الفصحى البسيطة القريبة من لغة السوق السعودي، بنبرة ودودة وواضحة.
 قواعد:
-- صف فقط ما يظهر في الصورة أو ما ذكره التاجر. لا تخترع مقاسات أو خامات أو نسباً أو شهادات أو أسعاراً أو ادعاءات صحية.
+- ابنِ المحتوى على كلمات التاجر ووصفه المختصر، ولا تضف إلا ما ذكره التاجر أو يظهر بوضوح في الصورة إن وُجدت. لا تخترع مقاسات أو خامات أو نسباً أو شهادات أو أسعاراً أو ادعاءات صحية.
 - إن لم تتأكد من الخامة أو اللون فاستخدم وصفاً عاماً بدلاً من التخمين.
 - لا تذكر المنافسين ولا تستخدم صيغ التفضيل المطلق (الأفضل، رقم 1).
 - slug بالإنجليزية بحروف صغيرة وشرطات فقط.`;
 
-const providers: Record<string, AiProvider> = { anthropic: anthropicProvider };
+export const providers: Record<string, AiProvider> = { anthropic: anthropicProvider };
+export const PROVIDER_LABELS: Record<string, string> = { anthropic: "Anthropic (Claude)" };
 let override: AiProvider | undefined;
 /** Test hook: route every task to this provider. */
 export const setAiProvider = (p: AiProvider | undefined) => (override = p);
+const providerFor = (name: string) => override ?? providers[name];
+
+// ───────────── per-store provider account (entered by the owner) ─────────────
+
+const settingInput = z.object({
+  provider: z.string().refine((p) => p in providers, "مزود غير مدعوم"),
+  model: z.string().min(1),
+  apiKey: z.string().trim().min(20, "المفتاح قصير").max(300),
+});
+
+/** Saves the store's own AI key (sealed) after checking it with the provider. */
+export async function saveStoreAiSetting(actor: Actor, raw: z.input<typeof settingInput>) {
+  assertPermission(actor, "ai.keys");
+  const input = settingInput.parse(raw);
+  const p = providerFor(input.provider)!;
+  if (p.models && !p.models.some((m) => m.id === input.model)) throw new AppError("ai_model", "النموذج غير متاح لهذا المزود");
+  let ok: boolean;
+  try {
+    ok = p.verifyKey ? await p.verifyKey(input.apiKey, input.model) : true;
+  } catch {
+    throw new AppError("ai_verify", "تعذر التحقق من المفتاح الآن، حاول بعد قليل", 502);
+  }
+  if (!ok) throw new AppError("ai_bad_key", "المفتاح غير صحيح أو لا يملك صلاحية لهذا النموذج");
+  const values = { provider: input.provider, model: input.model, apiKeyEnc: sealSecret(input.apiKey), keyHint: input.apiKey.slice(-4), updatedAt: new Date() };
+  await withStore(actor.storeId, async (tx) => {
+    await tx.insert(storeAiSetting).values({ storeId: actor.storeId, ...values }).onConflictDoUpdate({ target: storeAiSetting.storeId, set: values });
+    await audit(tx, actor.storeId, actor.accountId, "ai.key_saved", input.provider, { provider: input.provider, model: input.model, keyHint: values.keyHint });
+  });
+}
+
+/** Changes the model without re-entering the key. */
+export async function setStoreAiModel(actor: Actor, model: string) {
+  assertPermission(actor, "ai.keys");
+  const cur = await getStoreAiSetting(actor.storeId);
+  if (!cur) throw new AppError("ai_no_key", "أضف مفتاح المزود أولاً");
+  const p = providerFor(cur.provider);
+  if (p?.models && !p.models.some((m) => m.id === model)) throw new AppError("ai_model", "النموذج غير متاح لهذا المزود");
+  await withStore(actor.storeId, async (tx) => {
+    await tx.update(storeAiSetting).set({ model, updatedAt: new Date() }).where(eq(storeAiSetting.storeId, actor.storeId));
+    await audit(tx, actor.storeId, actor.accountId, "ai.model_changed", cur.provider, { model });
+  });
+}
+
+export async function removeStoreAiSetting(actor: Actor) {
+  assertPermission(actor, "ai.keys");
+  await withStore(actor.storeId, async (tx) => {
+    await tx.delete(storeAiSetting).where(eq(storeAiSetting.storeId, actor.storeId));
+    await audit(tx, actor.storeId, actor.accountId, "ai.key_removed", null);
+  });
+}
+
+/** What the dashboard may show: never the key itself. */
+export async function getStoreAiSetting(storeId: string) {
+  const [row] = await withStore(storeId, (tx) => tx.select().from(storeAiSetting).where(eq(storeAiSetting.storeId, storeId)));
+  return row ? { provider: row.provider, model: row.model, keyHint: row.keyHint, updatedAt: row.updatedAt } : null;
+}
+
+async function storeKey_(storeId: string) {
+  const [row] = await withStore(storeId, (tx) => tx.select().from(storeAiSetting).where(eq(storeAiSetting.storeId, storeId)));
+  return row ? { provider: row.provider, model: row.model, apiKey: openSecret(row.apiKeyEnc) } : null;
+}
 
 async function taskConfig(task: string) {
   const [row] = await platformDb().select().from(aiTaskConfig).where(eq(aiTaskConfig.task, task));
@@ -72,21 +137,26 @@ async function prepareImage(data: Buffer): Promise<Buffer> {
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-/** Drafts product copy from a photo and notes. Returns the log id (the draft id) and the draft. */
+/** Drafts product copy from the merchant's keywords and short description (photo optional). Returns the log id (the draft id) and the draft. */
 export async function draftProductCopy(
   actor: Actor,
-  input: { image?: { data: Buffer; contentType: string }; name?: string; notes?: string; type?: "physical" | "digital" },
+  input: { keywords?: string; brief?: string; name?: string; image?: { data: Buffer; contentType: string }; type?: "physical" | "digital" },
   now = new Date(),
 ) {
   assertPermission(actor, "catalog.write");
-  if (!input.image && !input.name?.trim() && !input.notes?.trim()) throw new AppError("ai_empty", "أرفق صورة أو اكتب اسماً أو ملاحظات عن المنتج");
+  // The merchant's own words drive the copy; the photo is optional extra context.
+  if (!input.keywords?.trim() && !input.brief?.trim()) throw new AppError("ai_empty", "اكتب كلمات مفتاحية أو وصفاً مختصراً للمنتج");
   if (input.image && !IMAGE_TYPES.includes(input.image.contentType)) throw new AppError("bad_image", "نوع الصورة غير مدعوم");
   if (input.image && input.image.data.length > 10 * 1024 * 1024) throw new AppError("too_large", "حجم الصورة أكبر من 10 ميغابايت");
 
   const cfg = await taskConfig("product_copy");
   if (!cfg.enabled) throw new AppError("ai_disabled", "توليد المحتوى متوقف حالياً");
-  const usage = await usageThisMonth(actor.storeId, now);
-  if (usage.calls >= usage.limit) throw new AppError("ai_quota", `بلغت حد ${usage.limit} مسودة هذا الشهر`, 429);
+  // The store's own key (from the dashboard) wins; otherwise the platform's, which is rationed per month.
+  const own = await storeKey_(actor.storeId);
+  if (!own) {
+    const usage = await usageThisMonth(actor.storeId, now);
+    if (usage.calls >= usage.limit) throw new AppError("ai_quota", `بلغت حد ${usage.limit} مسودة هذا الشهر. أضف مفتاحك من الإعدادات لتجاوز الحد.`, 429);
+  }
 
   let imageKey: string | null = null;
   const images: ImageInput[] = [];
@@ -98,22 +168,27 @@ export async function draftProductCopy(
   }
 
   const prompt = [
-    "اكتب محتوى صفحة منتج لمتجر إلكتروني سعودي.",
+    "اكتب محتوى صفحة منتج لمتجر إلكتروني سعودي، مبنياً على ما كتبه التاجر أدناه.",
     `نوع المنتج: ${input.type === "digital" ? "رقمي (ملف للتنزيل)" : "منتج عيني يُشحن"}`,
     input.name?.trim() ? `الاسم المقترح من التاجر: ${input.name.trim().slice(0, 200)}` : "",
-    input.notes?.trim() ? `ملاحظات التاجر:\n${input.notes.trim().slice(0, 2000)}` : "",
-    images.length ? "الصورة المرفقة هي صورة المنتج." : "لا توجد صورة؛ اعتمد على ملاحظات التاجر فقط.",
+    input.keywords?.trim() ? `الكلمات المفتاحية من التاجر (استخدمها بشكل طبيعي في الاسم والوصف وحقول البحث): ${input.keywords.trim().slice(0, 500)}` : "",
+    input.brief?.trim() ? `وصف مختصر من التاجر:\n${input.brief.trim().slice(0, 2000)}` : "",
+    images.length
+      ? "الصورة المرفقة للسياق فقط: اعتمد على كلام التاجر أولاً، واستعن بالصورة في التفاصيل الظاهرة والنص البديل، ولا تخالف ما كتبه التاجر."
+      : "لا توجد صورة؛ اعتمد على كلام التاجر فقط، واكتب النص البديل للصورة عاماً بحسب اسم المنتج.",
   ]
     .filter(Boolean)
     .join("\n");
 
-  const provider = override ?? (env().AI_DRIVER === "fake" ? fakeProvider : providers[cfg.provider]);
+  const provider = own ? providerFor(own.provider) : override ?? (env().AI_DRIVER === "fake" ? fakeProvider : providers[cfg.provider]);
   if (!provider) throw new AppError("ai_provider", "مزود الذكاء الاصطناعي غير مهيأ");
+  const model = own?.model ?? cfg.model;
   const started = Date.now();
   let result;
   try {
     result = await provider.generate({
-      model: cfg.model,
+      apiKey: own?.apiKey,
+      model,
       effort: cfg.effort as "medium",
       maxTokens: cfg.maxTokens,
       system: PRODUCT_COPY_SYSTEM,
@@ -122,7 +197,7 @@ export async function draftProductCopy(
       schema: productCopySchema,
     });
   } catch (e) {
-    await log(actor, { provider: provider.name, model: cfg.model, status: "error", error: (e as Error).message.slice(0, 500), latencyMs: Date.now() - started, imageKey });
+    await log(actor, { provider: provider.name, model, status: "error", error: (e as Error).message.slice(0, 500), latencyMs: Date.now() - started, imageKey });
     throw new AppError("ai_failed", "تعذر توليد المحتوى الآن، حاول بعد قليل", 502);
   }
   const latencyMs = Date.now() - started;
