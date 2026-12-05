@@ -11,3 +11,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ host: s
     headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "public, max-age=3600" },
   });
 }
+
+export const dynamic = "force-dynamic";

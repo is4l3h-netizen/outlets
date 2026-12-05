@@ -10,6 +10,8 @@ const platformHost = () => new URL(process.env.PLATFORM_URL ?? "http://localhost
 export function proxy(req: NextRequest) {
   const host = (req.headers.get("host") ?? "").toLowerCase();
   const { pathname } = req.nextUrl;
+  // Infrastructure endpoints answer on any host (Caddy and Docker call them by container name).
+  if (pathname === "/api/health" || pathname === "/api/tls-check") return NextResponse.next();
   if (host === platformHost()) {
     if (pathname.startsWith("/s/")) return new NextResponse("Not found", { status: 404 });
     return NextResponse.next();

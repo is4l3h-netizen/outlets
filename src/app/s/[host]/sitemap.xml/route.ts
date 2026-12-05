@@ -14,3 +14,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ host: s
   }
   return new Response(sitemapXml(entries), { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
 }
+
+export const dynamic = "force-dynamic";
