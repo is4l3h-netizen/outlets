@@ -645,3 +645,54 @@ export const customerSession = pgTable("customer_session", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });
+
+// ───────────────────────────── AI content ─────────────────────────────
+
+/** Platform-wide settings per AI task (which provider/model, how hard to think, on/off). */
+export const aiTaskConfig = pgTable("ai_task_config", {
+  task: text("task").primaryKey(),
+  provider: text("provider").notNull().default("anthropic"),
+  model: text("model").notNull(),
+  effort: text("effort").notNull().default("medium"),
+  maxTokens: integer("max_tokens").notNull().default(4000),
+  enabled: boolean("enabled").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One row per AI call: who, what, which model, tokens, cost, outcome. Also holds the draft for review. */
+export const aiCallLog = pgTable(
+  "ai_call_log",
+  {
+    id: id(),
+    storeId: storeId(),
+    accountId: uuid("account_id"),
+    task: text("task").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    status: text("status").notNull(), // ok | refused | error | invalid
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    /** Estimated cost in millionths of a US dollar. */
+    costMicroUsd: integer("cost_micro_usd").notNull().default(0),
+    latencyMs: integer("latency_ms").notNull().default(0),
+    output: jsonb("output").$type<Record<string, unknown>>(),
+    /** Storage key of the uploaded image, so the draft can become a product without re-uploading. */
+    imageKey: text("image_key"),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_call_store_created").on(t.storeId, t.createdAt)],
+);
+
+/** A store's own AI provider account, entered by the owner in the dashboard. The key is sealed with MASTER_KEY. */
+export const storeAiSetting = pgTable("store_ai_setting", {
+  storeId: uuid("store_id")
+    .primaryKey()
+    .references(() => store.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  apiKeyEnc: text("api_key_enc").notNull(),
+  /** Last 4 characters, shown in the dashboard so the owner can tell which key is saved. */
+  keyHint: text("key_hint").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
