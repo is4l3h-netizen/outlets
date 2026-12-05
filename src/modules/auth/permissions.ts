@@ -22,6 +22,7 @@ export const PERMISSIONS = {
   "domains.manage": ["owner"],
   "theme.edit": ["owner", "manager", "marketer"],
   "marketing.manage": ["owner", "manager", "marketer"],
+  "seo.manage": ["owner", "manager", "marketer"],
   "campaigns.manage": ["owner", "charity_admin"],
   "audit.read": ["owner"],
   "settings.store": ["owner", "manager"],

@@ -1,5 +1,23 @@
 import Link from "next/link";
-import { storeForHost } from "@/app/_lib/storefront";
+import type { Metadata } from "next";
+import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+
+export async function generateMetadata({ params }: { params: Promise<{ host: string }> }): Promise<Metadata> {
+  const { store } = await storeForHost((await params).host);
+  const seo = store.seo ?? {};
+  const origin = await requestOrigin();
+  return {
+    metadataBase: new URL(origin),
+    title: { default: seo.title || store.name.ar, template: `%s | ${store.name.ar}` },
+    description: seo.description || undefined,
+    applicationName: store.name.ar,
+    openGraph: { siteName: store.name.ar, locale: "ar_SA", type: "website" },
+    verification: {
+      google: seo.googleVerification || undefined,
+      other: seo.bingVerification ? { "msvalidate.01": seo.bingVerification } : undefined,
+    },
+  };
+}
 
 export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
