@@ -132,7 +132,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {ents.map((e) => (
             <form key={e.e.id} action={downloadAction.bind(null, host, token, e.e.id)} className="flex items-center justify-between gap-3">
               <span>
-                {e.filename} <span className="text-xs text-stone-500">({e.e.maxDownloads - e.e.downloadsUsed} تنزيلات متبقية)</span>
+                {e.filename} <span className="text-xs text-stone-600">({e.e.maxDownloads - e.e.downloadsUsed} تنزيلات متبقية)</span>
               </span>
               <button className="btn px-4 py-2" disabled={!!e.e.revokedAt || e.e.downloadsUsed >= e.e.maxDownloads}>تنزيل</button>
             </form>

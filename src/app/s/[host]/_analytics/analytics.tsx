@@ -20,11 +20,6 @@ type W = Window & {
 
 const OPEN_EVENT = "ot:consent-open";
 
-function readConsent(): "1" | "0" | null {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${CONSENT_COOKIE}=([01])`));
-  return (m?.[1] as "1" | "0" | undefined) ?? null;
-}
-
 function writeConsent(v: "1" | "0") {
   document.cookie = `${CONSENT_COOKIE}=${v}; Path=/; Max-Age=${180 * 86400}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
 }
@@ -65,13 +60,12 @@ function loadPixel(id: string) {
   fbq("track", "PageView");
 }
 
-export function StoreAnalytics({ ga4Id, metaPixelId }: { ga4Id?: string; metaPixelId?: string }) {
-  const [consent, setConsent] = useState<"1" | "0" | null | "unknown">("unknown");
+export function StoreAnalytics({ ga4Id, metaPixelId, initialConsent }: { ga4Id?: string; metaPixelId?: string; initialConsent: "1" | "0" | null }) {
+  const [consent, setConsent] = useState<"1" | "0" | null>(initialConsent);
   const pathname = usePathname();
   const lastPath = useRef<string | null>(null);
 
   useEffect(() => {
-    setConsent(readConsent());
     const open = () => setConsent(null);
     window.addEventListener(OPEN_EVENT, open);
     return () => window.removeEventListener(OPEN_EVENT, open);

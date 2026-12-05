@@ -207,7 +207,7 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
       <button className="btn w-full text-lg" disabled={pending || (isCod && !phoneVerified)}>
         {pending ? (isCod ? "نؤكد طلبك…" : "جارٍ التحويل للدفع…") : isCod ? cod.payLabel : payLabel}
       </button>
-      <p className="text-center text-xs text-stone-500">{isCod ? "تدفع نقدًا أو بالشبكة عند استلام الطلب" : "الدفع عبر صفحة مزود الدفع الآمنة: مدى، البطاقات، Apple Pay"}</p>
+      <p className="text-center text-xs text-stone-600">{isCod ? "تدفع نقدًا أو بالشبكة عند استلام الطلب" : "الدفع عبر صفحة مزود الدفع الآمنة: مدى، البطاقات، Apple Pay"}</p>
     </form>
   );
 }

@@ -147,7 +147,7 @@ export function AddressMap({ onResolve, focus }: Props) {
       {messages[status] && (
         <p role="status" aria-live="polite" className={`text-sm ${status === "done" ? "text-teal-800" : status === "idle" || status === "locating" || status === "resolving" ? "text-stone-600" : "text-amber-800"}`}>
           {messages[status]}
-          {status === "done" && formatted && <span className="block text-xs text-stone-500">{formatted}</span>}
+          {status === "done" && formatted && <span className="block text-xs text-stone-600">{formatted}</span>}
         </p>
       )}
     </div>

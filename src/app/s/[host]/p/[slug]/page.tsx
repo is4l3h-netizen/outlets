@@ -118,7 +118,7 @@ export default async function ProductPage({ params }: Props) {
             </div>
           </section>
         )}
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-stone-600">
           آخر تحديث: <time dateTime={product.updatedAt.toISOString()}>{product.updatedAt.toLocaleDateString("ar-SA", { year: "numeric", month: "long", day: "numeric" })}</time>
         </p>
       </div>

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+import { cookies } from "next/headers";
 import { ConsentLink, StoreAnalytics } from "./_analytics/analytics";
+import { CONSENT_COOKIE } from "@/modules/analytics/events";
 
 export async function generateMetadata({ params }: { params: Promise<{ host: string }> }): Promise<Metadata> {
   const { store } = await storeForHost((await params).host);
@@ -10,7 +12,12 @@ export async function generateMetadata({ params }: { params: Promise<{ host: str
   return {
     metadataBase: new URL(origin),
     title: { default: seo.title || store.name.ar, template: `%s | ${store.name.ar}` },
-    description: seo.description || undefined,
+    // Until the store writes its own (SEO page), a plain factual default keeps search snippets sensible.
+    description:
+      seo.description ||
+      (store.kind === "charity"
+        ? `${store.name.ar}: تبرّع إلكترونيًا بأمان وتصلك رسالة تأكيد بالإيصال.`
+        : `تسوّق من ${store.name.ar}: الأسعار شاملة ضريبة القيمة المضافة، والدفع بمدى والبطاقات وApple Pay.`),
     applicationName: store.name.ar,
     openGraph: { siteName: store.name.ar, locale: "ar_SA", type: "website" },
     verification: {
@@ -24,6 +31,9 @@ export default async function StoreLayout({ children, params }: { children: Reac
   const { store } = await storeForHost((await params).host);
   const analytics = store.analytics ?? {};
   const measured = Boolean(analytics.ga4Id || analytics.metaPixelId);
+  // Rendered on the server so the banner is part of the first paint (no late layout work).
+  const c = measured ? (await cookies()).get(CONSENT_COOKIE)?.value : undefined;
+  const consent = c === "1" || c === "0" ? c : null;
   return (
     <div className="flex min-h-dvh flex-col" style={{ ["--brand" as string]: store.theme.primary, ["--accent" as string]: store.theme.accent }}>
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
@@ -45,14 +55,14 @@ export default async function StoreLayout({ children, params }: { children: Reac
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">{children}</main>
       <footer className="border-t border-stone-200 bg-white">
-        <div className="mx-auto grid max-w-5xl gap-1 px-4 py-6 text-center text-xs text-stone-500">
+        <div className="mx-auto grid max-w-5xl gap-1 px-4 py-6 text-center text-xs text-stone-600">
           <p className="font-semibold text-stone-700">{store.name.ar}</p>
           <p>الأسعار شاملة ضريبة القيمة المضافة · الدفع بمدى والبطاقات وApple Pay</p>
           {store.vatNumber && <p className="num">الرقم الضريبي: {store.vatNumber}</p>}
           {measured && <p><ConsentLink /></p>}
         </div>
       </footer>
-      {measured && <StoreAnalytics ga4Id={analytics.ga4Id} metaPixelId={analytics.metaPixelId} />}
+      {measured && <StoreAnalytics ga4Id={analytics.ga4Id} metaPixelId={analytics.metaPixelId} initialConsent={consent} />}
     </div>
   );
 }
