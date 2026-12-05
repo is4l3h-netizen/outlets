@@ -17,6 +17,7 @@ export const PERMISSIONS = {
   "finance.read": ["owner", "manager", "charity_admin"],
   "payments.keys": ["owner"],
   "ai.keys": ["owner"],
+  "integrations.manage": ["owner"],
   "billing.manage": ["owner"],
   "team.manage": ["owner"],
   "domains.manage": ["owner"],

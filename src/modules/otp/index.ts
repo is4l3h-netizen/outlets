@@ -17,6 +17,7 @@ import { allow } from "@/lib/rate-limit";
 import { normalizePhone, upsertCustomer } from "../checkout";
 import { orderAccessToken } from "../fulfillment";
 import { otpChannels } from "./channels";
+import { taqnyatCreds, whatsappCreds } from "../integrations";
 
 export { setOtpChannels, verifyMetaSignature, devChannels, type OtpChannels } from "./channels";
 
@@ -70,7 +71,7 @@ export async function sendOtp(storeId: string, rawPhone: string, opts: { ip?: st
   // Network calls happen outside the transaction.
   let waMessageId: string | null = null;
   try {
-    waMessageId = (await otpChannels().whatsapp(phone, code)).messageId;
+    waMessageId = (await otpChannels().whatsapp(phone, code, await whatsappCreds(storeId))).messageId;
   } catch (e) {
     console.warn("[otp] whatsapp failed, sending sms", (e as Error).message);
   }
@@ -99,19 +100,19 @@ async function sendSmsFallback(storeId: string, challengeId: string, opts: { now
     return { phone: c.phone, code: openSecret(c.codeSealed) };
   });
   if (!claimed) return false;
-  await otpChannels().sms(claimed.phone, smsText(claimed.code));
+  await otpChannels().sms(claimed.phone, smsText(claimed.code), await taqnyatCreds(storeId));
   return true;
 }
 
 /** WhatsApp status webhook: marks the code delivered so no SMS is sent. */
-export async function markWhatsappStatus(messageId: string, status: string) {
+export async function markWhatsappStatus(messageId: string, status: string, onlyStoreId?: string) {
   if (status !== "delivered" && status !== "read") return false;
   const [row] = await platformDb()
     .select({ id: otpChallenge.id, storeId: otpChallenge.storeId })
     .from(otpChallenge)
     .where(eq(otpChallenge.waMessageId, messageId))
     .limit(1);
-  if (!row) return false;
+  if (!row || (onlyStoreId && row.storeId !== onlyStoreId)) return false;
   await withStore(row.storeId, (tx) =>
     tx.update(otpChallenge).set({ deliveredAt: new Date() }).where(and(eq(otpChallenge.id, row.id), isNull(otpChallenge.deliveredAt))),
   );

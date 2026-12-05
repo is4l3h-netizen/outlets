@@ -64,7 +64,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
           idempotencyKey={randomUUID()}
           requiresShipping={q.requiresShipping}
           hasDigital={q.hasDigital}
-          shortLookup={shortAddressLookupEnabled()}
+          shortLookup={await shortAddressLookupEnabled(store.id)}
           payLabel={q.hasDigital && !q.requiresShipping ? `ادفع واستلم الآن ${formatSar(q.totalHalalas)}` : `ادفع ${formatSar(q.totalHalalas)}`}
         />
       )}

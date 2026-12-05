@@ -17,6 +17,7 @@ import {
   index,
   pgEnum,
   check,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 
 export type I18nText = { ar: string; en?: string };
@@ -723,3 +724,23 @@ export const storeAiSetting = pgTable("store_ai_setting", {
   keyHint: text("key_hint").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Per-store credentials for messaging and maps services, entered by the owner. Secrets are sealed. */
+export const storeIntegration = pgTable(
+  "store_integration",
+  {
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => store.id, { onDelete: "cascade" }),
+    /** whatsapp | taqnyat | google_maps */
+    kind: text("kind").notNull(),
+    /** Non-secret settings (phone number id, sender name, template). */
+    config: jsonb("config").$type<Record<string, string>>().notNull().default({}),
+    /** Sealed JSON of the secret fields. */
+    secretEnc: text("secret_enc").notNull(),
+    /** Last 4 characters of the main secret, shown in the dashboard. */
+    keyHint: text("key_hint").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.storeId, t.kind] })],
+);

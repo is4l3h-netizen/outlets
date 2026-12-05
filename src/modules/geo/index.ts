@@ -206,7 +206,13 @@ export async function geocodeShortAddress(code: string, cfg: GeoConfig = geoConf
   return ok;
 }
 
-export const shortAddressLookupEnabled = () => Boolean(geoConfigFromEnv().googleKey);
+/** The store's own Google key (from the dashboard) wins over the platform's. */
+export async function geoConfigForStore(storeId: string): Promise<GeoConfig> {
+  const { mapsKey } = await import("../integrations");
+  return { ...geoConfigFromEnv(), googleKey: await mapsKey(storeId) };
+}
+
+export const shortAddressLookupEnabled = async (storeId: string) => Boolean((await geoConfigForStore(storeId)).googleKey);
 
 /** Link for the courier / order screen. */
 export const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
