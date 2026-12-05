@@ -1,0 +1,71 @@
+import { randomUUID } from "node:crypto";
+import Link from "next/link";
+import { storeForHost } from "@/app/_lib/storefront";
+import { quote, type Cart } from "@/modules/checkout";
+import { AppError } from "@/lib/errors";
+import { formatSar } from "@/lib/money";
+import { placeOrder } from "./actions";
+import { CheckoutForm } from "./form";
+
+export const metadata = { title: "إتمام الشراء", robots: { index: false } };
+
+type Props = { params: Promise<{ host: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+function parseCart(sp: Record<string, string | string[] | undefined>): Cart {
+  const vs = ([] as string[]).concat(sp.v ?? []);
+  const qs = ([] as string[]).concat(sp.q ?? []);
+  return vs.map((variantId, i) => ({ variantId, quantity: Math.max(1, Math.min(20, Number(qs[i] ?? 1) || 1)) }));
+}
+
+export default async function CheckoutPage({ params, searchParams }: Props) {
+  const { host } = await params;
+  const { store } = await storeForHost(host);
+  const cart = parseCart(await searchParams);
+  let q;
+  try {
+    q = await quote(store.id, cart);
+  } catch (e) {
+    return (
+      <div className="card text-center">
+        <p className="mb-4">{e instanceof AppError ? e.userMessage : "السلة فارغة"}</p>
+        <Link href="/" className="btn-secondary">العودة للمتجر</Link>
+      </div>
+    );
+  }
+  const unavailable = q.lines.find((l) => l.available < l.quantity);
+  return (
+    <div className="grid gap-5">
+      <h1 className="text-xl font-bold">إتمام الشراء</h1>
+      <section className="card">
+        <ul className="grid gap-2">
+          {q.lines.map((l) => (
+            <li key={l.variantId} className="flex justify-between gap-2">
+              <span>
+                {l.title.ar} × {l.quantity}
+              </span>
+              <span>{formatSar(l.lineTotalHalalas)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-3 grid gap-1 border-t border-stone-200 pt-3 text-sm">
+          {q.requiresShipping && (
+            <div className="flex justify-between"><dt>التوصيل</dt><dd>{formatSar(q.shippingHalalas)}</dd></div>
+          )}
+          <div className="flex justify-between text-stone-500"><dt>منها ضريبة القيمة المضافة</dt><dd>{formatSar(q.vatHalalas)}</dd></div>
+          <div className="flex justify-between text-lg font-bold"><dt>الإجمالي</dt><dd>{formatSar(q.totalHalalas)}</dd></div>
+        </dl>
+      </section>
+      {unavailable ? (
+        <p className="rounded-xl bg-amber-50 p-3 text-amber-900">نفدت الكمية المطلوبة من «{unavailable.title.ar}».</p>
+      ) : (
+        <CheckoutForm
+          action={placeOrder.bind(null, host, cart)}
+          idempotencyKey={randomUUID()}
+          requiresShipping={q.requiresShipping}
+          hasDigital={q.hasDigital}
+          payLabel={q.hasDigital && !q.requiresShipping ? `ادفع واستلم الآن ${formatSar(q.totalHalalas)}` : `ادفع ${formatSar(q.totalHalalas)}`}
+        />
+      )}
+    </div>
+  );
+}

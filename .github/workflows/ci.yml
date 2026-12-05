@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env:
+      TEST_DATABASE_BASE: postgres://%ROLE%@localhost:5432/platform_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - name: Unit + acceptance tests (isolation, roles, stock race, payments, delivery, donations)
+        run: pnpm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_MIGRATOR_URL: postgres://postgres@localhost:5432/platform
+      DATABASE_URL: postgres://app_user@localhost:5432/platform
+      DATABASE_PLATFORM_URL: postgres://app_platform@localhost:5432/platform
+      # CI-only keys (no real secrets are ever encrypted in CI).
+      MASTER_KEY: Y2ktb25seS1tYXN0ZXIta2V5LTMyLWJ5dGVzLWxvbmc=
+      SIGNING_KEY: ci-only-signing-key-not-a-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: psql -h localhost -U postgres -c "create database platform"
+      - run: pnpm db:migrate && pnpm db:seed
+      - run: pnpm build
+      - run: npx playwright install --with-deps chromium
+      - name: Start web + worker
+        run: |
+          (pnpm start > web.log 2>&1 &) ; (pnpm worker > worker.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf http://localhost:3000 > /dev/null && break; sleep 1; done
+      - run: pnpm e2e
+      - if: failure()
+        run: cat web.log worker.log
