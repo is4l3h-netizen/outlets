@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { NavLinks } from "@/app/_ui/nav-links";
 import { redirect } from "next/navigation";
 import { logout, switchStore } from "@/modules/auth";
 import { can, ROLE_LABELS } from "@/modules/auth/permissions";
@@ -32,28 +32,27 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ];
   return (
     <div className="min-h-dvh">
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
-          <form action={switchAction} className="flex items-center gap-2">
-            <select name="storeId" defaultValue={ctx.storeId} className="rounded-lg border border-stone-300 px-2 py-1">
-              {ctx.stores.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-            {ctx.stores.length > 1 && <button className="btn-secondary py-1">تبديل</button>}
-          </form>
-          <span className="badge">{ROLE_LABELS[ctx.role]}</span>
-          <nav className="flex flex-wrap gap-3 text-sm">
-            {nav.filter((n) => n.show).map((n) => (
-              <Link key={n.href} href={n.href} className="hover:underline">{n.label}</Link>
-            ))}
-          </nav>
-          <form action={logoutAction} className="ms-auto">
-            <button className="text-sm text-stone-500 hover:underline">خروج</button>
-          </form>
+      <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="flex flex-wrap items-center gap-3 pt-3">
+            <form action={switchAction} className="flex items-center gap-2">
+              <label className="sr-only" htmlFor="store-switch">المتجر</label>
+              <select id="store-switch" name="storeId" defaultValue={ctx.storeId} className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 font-semibold">
+                {ctx.stores.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+              {ctx.stores.length > 1 && <button className="btn-secondary min-h-10 py-1">تبديل</button>}
+            </form>
+            <span className="badge">{ROLE_LABELS[ctx.role]}</span>
+            <form action={logoutAction} className="ms-auto">
+              <button className="btn-ghost min-h-10 text-sm">خروج</button>
+            </form>
+          </div>
+          <NavLinks root="/admin" items={nav.filter((n) => n.show)} />
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
     </div>
   );
 }

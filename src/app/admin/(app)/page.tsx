@@ -12,10 +12,10 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const store = ctx.stores.find((x) => x.id === ctx.storeId)!;
   return (
     <div className="grid gap-5">
-      {denied && <p className="rounded-xl bg-red-50 p-3 text-red-800">ليست لديك صلاحية لتلك الصفحة.</p>}
-      <h1 className="text-2xl font-bold">{store.name}</h1>
-      {!s.paymentMode && <p className="rounded-xl bg-amber-50 p-3 text-amber-900">ما ينقص للنشر: اربط حساب الدفع من صفحة «الدفع».</p>}
-      {s.paymentMode === "test" && <p className="rounded-xl bg-amber-50 p-3 text-amber-900">الدفع في وضع الاختبار: لا تُحصَّل مبالغ حقيقية.</p>}
+      {denied && <p className="alert-error">ليست لديك صلاحية لتلك الصفحة.</p>}
+      <h1 className="page-title">{store.name}</h1>
+      {!s.paymentMode && <p className="alert-warn">ما ينقص للنشر: اربط حساب الدفع من صفحة «الدفع».</p>}
+      {s.paymentMode === "test" && <p className="alert-warn">الدفع في وضع الاختبار: لا تُحصَّل مبالغ حقيقية.</p>}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="card"><p className="text-sm text-stone-500">طلبات اليوم المدفوعة</p><p className="text-2xl font-bold">{s.paidToday}</p></div>
         <div className="card"><p className="text-sm text-stone-500">مبيعات اليوم</p><p className="text-2xl font-bold">{formatSar(s.revenueToday)}</p></div>

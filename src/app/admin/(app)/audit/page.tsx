@@ -8,9 +8,9 @@ export default async function Audit() {
   const rows = await auditTrail(ctx);
   return (
     <div className="grid gap-4">
-      <h1 className="text-2xl font-bold">سجل التدقيق</h1>
+      <h1 className="page-title">سجل التدقيق</h1>
       <div className="card overflow-x-auto p-0">
-        <table className="w-full text-sm">
+        <table className="table">
           <thead className="bg-stone-50 text-right"><tr><th className="p-3">الوقت</th><th>الإجراء</th><th>الهدف</th><th>تفاصيل</th></tr></thead>
           <tbody>
             {rows.map((r) => (

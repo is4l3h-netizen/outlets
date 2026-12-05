@@ -12,9 +12,9 @@ export default async function Orders() {
   const orders = await listOrders(ctx);
   return (
     <div className="grid gap-4">
-      <h1 className="text-2xl font-bold">الطلبات</h1>
+      <h1 className="page-title">الطلبات</h1>
       <div className="card overflow-x-auto p-0">
-        <table className="w-full text-sm">
+        <table className="table">
           <thead className="bg-stone-50 text-right"><tr><th className="p-3">الرقم</th><th>النوع</th><th>العميل</th><th>الإجمالي</th><th>الحالة</th><th>التاريخ</th></tr></thead>
           <tbody>
             {orders.map((o) => (

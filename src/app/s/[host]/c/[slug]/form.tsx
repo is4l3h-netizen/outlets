@@ -32,7 +32,7 @@ export function DonateForm({ action, amounts, idempotencyKey }: { action: (p: Do
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="anonymous" defaultChecked={v.anonymous === "on"} /> إخفاء اسمي (فاعل خير)
       </label>
-      {state.error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{state.error}</p>}
+      {state.error && <p role="alert" className="alert-error">{state.error}</p>}
       <button className="btn w-full text-lg" disabled={pending}>{pending ? "جارٍ التحويل…" : "تبرّع الآن"}</button>
     </form>
   );

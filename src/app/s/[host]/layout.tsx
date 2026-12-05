@@ -22,24 +22,31 @@ export async function generateMetadata({ params }: { params: Promise<{ host: str
 export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
   return (
-    <div style={{ ["--brand" as string]: store.theme.primary, ["--accent" as string]: store.theme.accent }}>
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-          <Link href="/" className="text-lg font-bold" style={{ color: "var(--brand)" }}>
+    <div className="flex min-h-dvh flex-col" style={{ ["--brand" as string]: store.theme.primary, ["--accent" as string]: store.theme.accent }}>
+      <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2">
+          <Link href="/" className="flex min-h-11 items-center gap-2 text-lg font-bold" style={{ color: "var(--brand)" }}>
+            <span aria-hidden className="grid size-8 place-items-center rounded-lg text-sm text-white" style={{ background: "var(--brand)" }}>
+              {store.name.ar.trim().charAt(0)}
+            </span>
             {store.name.ar}
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {store.kind === "charity" && <span className="badge">جمعية</span>}
-            <Link href="/account" className="text-sm text-stone-700 underline-offset-4 hover:underline">
+            <Link href="/account" className="btn-ghost text-sm">
+              <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" strokeLinecap="round" /></svg>
               حسابي
             </Link>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
-      <footer className="mx-auto max-w-3xl px-4 py-8 text-center text-xs text-stone-500">
-        {store.vatNumber && <p>الرقم الضريبي: {store.vatNumber}</p>}
-        <p>الأسعار شاملة ضريبة القيمة المضافة</p>
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">{children}</main>
+      <footer className="border-t border-stone-200 bg-white">
+        <div className="mx-auto grid max-w-5xl gap-1 px-4 py-6 text-center text-xs text-stone-500">
+          <p className="font-semibold text-stone-700">{store.name.ar}</p>
+          <p>الأسعار شاملة ضريبة القيمة المضافة · الدفع بمدى والبطاقات وApple Pay</p>
+          {store.vatNumber && <p className="num">الرقم الضريبي: {store.vatNumber}</p>}
+        </div>
       </footer>
     </div>
   );

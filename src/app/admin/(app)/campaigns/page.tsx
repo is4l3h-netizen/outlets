@@ -41,8 +41,8 @@ export default async function Campaigns({ searchParams }: { searchParams: Promis
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-bold">الحملات</h1>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
+      <h1 className="page-title">الحملات</h1>
+      {error && <p role="alert" className="alert-error">{error}</p>}
       <div className="grid gap-3">
         {list.map((c) => (
           <Link key={c.id} href={`/admin/campaigns/${c.id}`} className="card flex items-center justify-between hover:border-stone-400">

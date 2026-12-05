@@ -31,7 +31,7 @@ export default async function SandboxPay({ params }: { params: Promise<{ invoice
   if (!p) notFound();
   return (
     <main className="mx-auto grid max-w-md gap-4 p-6">
-      <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">بوابة دفع تجريبية تحاكي ميسر. لا تُدخل بيانات بطاقة حقيقية.</p>
+      <p className="alert-warn">بوابة دفع تجريبية تحاكي ميسر. لا تُدخل بيانات بطاقة حقيقية.</p>
       <div className="card text-center">
         <p className="text-sm text-stone-500">المبلغ المطلوب</p>
         <p className="text-3xl font-bold">{formatSar(p.amount)}</p>

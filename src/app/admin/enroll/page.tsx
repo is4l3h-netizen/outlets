@@ -28,7 +28,7 @@ export default async function Enroll({ searchParams }: { searchParams: Promise<{
   }
   return (
     <main className="mx-auto grid max-w-md gap-4 p-6 pt-12">
-      <h1 className="text-2xl font-bold">تفعيل التحقق الثنائي</h1>
+      <h1 className="page-title">تفعيل التحقق الثنائي</h1>
       <p className="text-stone-600">التحقق الثنائي إلزامي لمالك المتجر. أضف هذا المفتاح في تطبيق المصادقة (Google Authenticator أو Microsoft Authenticator) ثم أدخل الرمز.</p>
       <div className="card grid gap-2">
         <p className="label">المفتاح</p>

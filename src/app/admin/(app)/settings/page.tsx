@@ -83,13 +83,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const aiUsage = await usageThisMonth(ctx.storeId);
   return (
     <div className="grid gap-5">
-      <h1 className="text-2xl font-bold">حساب الدفع (ميسر)</h1>
+      <h1 className="page-title">حساب الدفع (ميسر)</h1>
       <p className="text-sm text-stone-600">
         الحالة الحالية: {s.paymentMode === "live" ? "وضع التشغيل" : s.paymentMode === "test" ? "وضع الاختبار" : "غير مربوط"}. المفاتيح تُشفَّر ولا تُعرض بعد الحفظ.
       </p>
       <p className="text-sm">رابط الـ Webhook لإضافته في لوحة ميسر: <code dir="ltr" className="break-all">{`${env().PLATFORM_URL}/api/webhooks/moyasar/${ctx.storeId}`}</code></p>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
-      {saved && <p className="rounded-xl bg-teal-50 p-3">تم الحفظ.</p>}
+      {error && <p role="alert" className="alert-error">{error}</p>}
+      {saved && <p className="alert-ok">تم الحفظ.</p>}
       <form action={saveAction} className="card grid gap-3 sm:grid-cols-2">
         <label className="block"><span className="label">البيئة</span><select name="mode" className="input"><option value="test">اختبار</option><option value="live">تشغيل</option></select></label>
         <label className="block"><span className="label">اسم الحساب لدى ميسر (account_name)</span><input name="accountName" className="input" required dir="ltr" /></label>

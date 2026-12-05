@@ -34,7 +34,7 @@ export default async function CampaignAdmin({ params }: { params: Promise<{ id: 
   const c = report.campaign;
   return (
     <div className="grid gap-5">
-      <h1 className="text-2xl font-bold">{c.title.ar} <span className="badge align-middle">{CAMPAIGN_STATUS_AR[c.status]}</span></h1>
+      <h1 className="page-title">{c.title.ar} <span className="badge align-middle">{CAMPAIGN_STATUS_AR[c.status]}</span></h1>
       <section className="card">
         <h2 className="mb-2 font-semibold">شروط تفعيل استقبال التبرعات الفعلي</h2>
         <ul className="grid gap-1 text-sm">
@@ -64,7 +64,7 @@ export default async function CampaignAdmin({ params }: { params: Promise<{ id: 
           <h2 className="font-semibold">تقرير المطابقة</h2>
           <a className="btn-secondary py-1 text-sm" href={`/admin/campaigns/${c.id}/report`}>تصدير CSV</a>
         </div>
-        <table className="w-full text-sm">
+        <table className="table">
           <thead className="text-right"><tr><th>الإيصال</th><th>التاريخ</th><th>المبلغ</th><th>المسترد</th><th>المتبرع</th></tr></thead>
           <tbody>
             {report.rows.map((r) => (

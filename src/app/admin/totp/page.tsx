@@ -17,7 +17,7 @@ export default async function Totp({ searchParams }: { searchParams: Promise<{ e
   const { error } = await searchParams;
   return (
     <main className="mx-auto grid max-w-sm gap-4 p-6 pt-16">
-      <h1 className="text-2xl font-bold">رمز التحقق</h1>
+      <h1 className="page-title">رمز التحقق</h1>
       <form action={verifyAction} className="card grid gap-3">
         <label className="label" htmlFor="code">الرمز من تطبيق المصادقة</label>
         <input className="input text-center text-2xl tracking-widest" id="code" name="code" inputMode="numeric" pattern="\d{6}" maxLength={6} required autoComplete="one-time-code" dir="ltr" />
