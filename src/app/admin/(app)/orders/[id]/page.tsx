@@ -66,8 +66,8 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const rates = canShip ? await shippingRates(ctx, o.id).catch(() => ({ provider: null, rates: [] })) : { provider: null, rates: [] };
   return (
     <div className="grid gap-5">
-      <h1 className="text-2xl font-bold">طلب رقم {o.number} <span className="badge align-middle">{STATUS_AR[o.status]}</span></h1>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
+      <h1 className="page-title">طلب رقم {o.number} <span className="badge align-middle">{STATUS_AR[o.status]}</span></h1>
+      {error && <p role="alert" className="alert-error">{error}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <section className="card text-sm">
           <h2 className="mb-2 font-semibold">العميل</h2>

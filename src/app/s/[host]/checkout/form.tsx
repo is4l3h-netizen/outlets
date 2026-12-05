@@ -133,7 +133,7 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
         أوافق على استخدام ملفات القياس لتحسين الإعلانات (اختياري)
       </label>
       {state.error && (
-        <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">
+        <p role="alert" className="alert-error">
           {state.error}
         </p>
       )}

@@ -12,7 +12,7 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
     const campaigns = (await listCampaigns(store.id)).filter((c) => ["sandbox_only", "pending_review", "live"].includes(c.status));
     return (
       <div className="grid gap-4">
-        <h1 className="text-2xl font-bold">الحملات</h1>
+        <h1 className="page-title">الحملات</h1>
         {campaigns.length === 0 && <p className="text-stone-500">لا توجد حملات حاليًا.</p>}
         {campaigns.map((c) => (
           <Link key={c.id} href={`/c/${c.slug}`} className="card block hover:border-stone-400">
@@ -29,33 +29,38 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
   return (
     <div className="grid gap-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(storeJsonLd(store, origin)) }} />
-      <section>
-      <h1 className="mb-4 text-2xl font-bold">{seo.title ? store.name.ar : "المنتجات"}</h1>
-      {seo.about && <p className="-mt-2 mb-4 leading-7 text-stone-600">{seo.about}</p>}
-      {products.length === 0 && <p className="text-stone-500">لا توجد منتجات منشورة بعد.</p>}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        {products.map((p, i) => {
-          const min = Math.min(...p.variants.map((v) => v.priceHalalas));
-          return (
-            <Link key={p.id} href={`/p/${p.slug}`} className="card block p-3 hover:border-stone-400">
-              <ProductImage image={p.images[0]} alt={p.title.ar} sizes="(max-width: 640px) 50vw, 33vw" priority={i < 2} />
-              <h2 className="mt-2 font-semibold">{p.title.ar}</h2>
-              <p className="text-sm" style={{ color: "var(--brand)" }}>{formatSar(min)}</p>
-            </Link>
-          );
-        })}
-      </div>
+      <section className="grid gap-5">
+        <header className="grid gap-2">
+          <h1 className="page-title">{seo.title ? store.name.ar : "المنتجات"}</h1>
+          {seo.about && <p className="max-w-2xl text-stone-600">{seo.about}</p>}
+        </header>
+        {products.length === 0 && <p className="card text-center text-stone-500">لا توجد منتجات منشورة بعد.</p>}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+          {products.map((p, i) => {
+            const min = Math.min(...p.variants.map((v) => v.priceHalalas));
+            const varies = p.variants.some((v) => v.priceHalalas !== min);
+            return (
+              <Link key={p.id} href={`/p/${p.slug}`} className="card group block overflow-hidden p-0">
+                <div className="overflow-hidden [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.03]">
+                  <ProductImage image={p.images[0]} alt={p.title.ar} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" priority={i < 2} />
+                </div>
+                <div className="grid gap-0.5 p-3">
+                  <h2 className="line-clamp-2 text-sm font-semibold sm:text-base">{p.title.ar}</h2>
+                  <p className="price text-sm sm:text-base">{varies && <span className="font-normal text-stone-500">من </span>}{formatSar(min)}</p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
       </section>
       {seo.faq && seo.faq.length > 0 && (
-        <section aria-labelledby="store-faq">
-          <h2 id="store-faq" className="mb-2 text-lg font-bold">أسئلة شائعة</h2>
-          <div className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
+        <section aria-labelledby="store-faq" className="grid max-w-3xl gap-3">
+          <h2 id="store-faq" className="section-title">أسئلة شائعة</h2>
+          <div className="faq">
             {seo.faq.map((f, i) => (
-              <details key={i} className="p-4">
-                <summary className="cursor-pointer list-none font-semibold">
-                  <h3 className="inline">{f.q}</h3>
-                </summary>
-                <p className="mt-2 leading-7 text-stone-700">{f.a}</p>
+              <details key={i}>
+                <summary><h3 className="inline text-base">{f.q}</h3></summary>
+                <p className="mt-2 text-stone-700">{f.a}</p>
               </details>
             ))}
           </div>

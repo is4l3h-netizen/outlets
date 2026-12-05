@@ -56,11 +56,11 @@ export default async function ProductSeoPage({ params, searchParams }: Props) {
     <div className="grid gap-6">
       <nav className="text-sm text-stone-600"><Link href="/admin/seo" className="underline">الظهور في البحث</Link> / {p.title.ar}</nav>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{p.title.ar}</h1>
+        <h1 className="page-title">{p.title.ar}</h1>
         <ScoreBadge score={report.score} />
       </header>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
-      {saved && <p role="status" className="rounded-xl bg-teal-50 p-3 text-teal-900">تم الحفظ.</p>}
+      {error && <p role="alert" className="alert-error">{error}</p>}
+      {saved && <p role="status" className="alert-ok">تم الحفظ.</p>}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="grid content-start gap-4">
@@ -68,7 +68,7 @@ export default async function ProductSeoPage({ params, searchParams }: Props) {
             <p className="text-sm text-stone-600">نقترح العنوان والوصف والكلمات المفتاحية وأسئلة شائعة من بيانات المنتج نفسها، ثم تراجعها.</p>
             <button className="btn-secondary">اقترح بالذكاء الاصطناعي</button>
           </form>
-          {sug && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">عبّأنا الحقول باقتراح ({sug.model}). راجعها ثم احفظ.</p>}
+          {sug && <p role="status" className="alert-warn">عبّأنا الحقول باقتراح ({sug.model}). راجعها ثم احفظ.</p>}
           <SerpPreview title={v.title || `${p.title.ar} | ${store!.name.ar}`} description={v.description || ""} url={url} />
           <form action={saveAction.bind(null, p.id)} key={sug?.id ?? "saved"} className="card grid gap-4">
             <label className="block"><span className="label">عنوان البحث</span>

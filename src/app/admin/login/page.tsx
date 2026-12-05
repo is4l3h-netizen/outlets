@@ -20,7 +20,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { error } = await searchParams;
   return (
     <main className="mx-auto grid max-w-sm gap-4 p-6 pt-16">
-      <h1 className="text-2xl font-bold">الدخول إلى لوحة التحكم</h1>
+      <h1 className="page-title">الدخول إلى لوحة التحكم</h1>
       <form action={loginAction} className="card grid gap-3">
         <label className="label" htmlFor="email">البريد الإلكتروني</label>
         <input className="input" id="email" name="email" type="email" required dir="ltr" autoComplete="username" />

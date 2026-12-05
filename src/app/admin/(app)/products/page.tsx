@@ -91,10 +91,10 @@ export default async function Products({ searchParams }: { searchParams: Promise
   const canWrite = can(ctx.role, "catalog.write");
   return (
     <div className="grid gap-6">
-      <h1 className="text-2xl font-bold">المنتجات</h1>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
+      <h1 className="page-title">المنتجات</h1>
+      {error && <p role="alert" className="alert-error">{error}</p>}
       <div className="card overflow-x-auto p-0">
-        <table className="w-full text-sm">
+        <table className="table">
           <thead className="bg-stone-50 text-right"><tr><th className="p-3">المنتج</th><th>النوع</th><th>السعر</th><th>المخزون</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             {products.map((p) => (
@@ -134,7 +134,7 @@ export default async function Products({ searchParams }: { searchParams: Promise
         <form action={createAction} id="new-product" key={draft?.id ?? "blank"} className="card grid gap-3 sm:grid-cols-2">
           <h2 className="font-semibold sm:col-span-2">منتج جديد</h2>
           {d && (
-            <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2" role="status">
+            <div className="alert-warn sm:col-span-2" role="status">
               مسودة مقترحة من الذكاء الاصطناعي ({draft.model}). راجع كل حقل قبل الحفظ.{draft.imageKey && " ستُرفق الصورة التي رفعتها تلقائياً ما لم تختر صورة أخرى."}
               <input type="hidden" name="draftId" value={draft.id} />
               <p className="mt-2"><b>عنوان البحث:</b> {d.seoTitleAr}</p>

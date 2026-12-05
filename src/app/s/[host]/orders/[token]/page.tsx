@@ -66,7 +66,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const hasDigital = lines.some((l) => l.productType === "digital");
   const awaitingDelivery = recentlyPaid && ((hasDigital && ents.length === 0) || (don != null && !don.d.receiptNumber));
   return (
-    <div className="grid gap-5">
+    <div className="mx-auto w-full max-w-2xl grid gap-5">
       {(pending || awaitingDelivery) && <meta httpEquiv="refresh" content="3" />}
       <div className="card text-center">
         {pending && (

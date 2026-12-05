@@ -17,7 +17,7 @@ export default async function Invite({ params, searchParams }: { params: Promise
   const { error } = await searchParams;
   return (
     <main className="mx-auto grid max-w-sm gap-4 p-6 pt-16">
-      <h1 className="text-2xl font-bold">قبول الدعوة</h1>
+      <h1 className="page-title">قبول الدعوة</h1>
       <form action={acceptAction.bind(null, token)} className="card grid gap-3">
         <label className="label" htmlFor="name">الاسم</label>
         <input className="input" id="name" name="name" required />

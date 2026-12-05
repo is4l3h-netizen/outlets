@@ -27,7 +27,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
     q = await quote(store.id, cart);
   } catch (e) {
     return (
-      <div className="card text-center">
+      <div className="mx-auto w-full max-w-2xl card text-center">
         <p className="mb-4">{e instanceof AppError ? e.userMessage : "السلة فارغة"}</p>
         <Link href="/" className="btn-secondary">العودة للمتجر</Link>
       </div>
@@ -35,7 +35,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   }
   const unavailable = q.lines.find((l) => l.available < l.quantity);
   return (
-    <div className="grid gap-5">
+    <div className="mx-auto w-full max-w-2xl grid gap-5">
       <h1 className="text-xl font-bold">إتمام الشراء</h1>
       <section className="card">
         <ul className="grid gap-2">
@@ -57,7 +57,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
         </dl>
       </section>
       {unavailable ? (
-        <p className="rounded-xl bg-amber-50 p-3 text-amber-900">نفدت الكمية المطلوبة من «{unavailable.title.ar}».</p>
+        <p className="alert-warn">نفدت الكمية المطلوبة من «{unavailable.title.ar}».</p>
       ) : (
         <CheckoutForm
           action={placeOrder.bind(null, host, cart)}

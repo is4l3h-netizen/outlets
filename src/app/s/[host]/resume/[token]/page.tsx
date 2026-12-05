@@ -26,7 +26,7 @@ export default async function Resume({ params }: { params: Promise<{ host: strin
   }
   if (target) redirect(target);
   return (
-    <div className="card text-center">
+    <div className="mx-auto w-full max-w-2xl card text-center">
       <p className="mb-4">{error}</p>
       <Link className="btn-secondary" href="/">العودة للمتجر</Link>
     </div>

@@ -60,11 +60,11 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
   return (
     <div className="grid gap-8">
       <header className="grid gap-1">
-        <h1 className="text-2xl font-bold">الظهور في البحث ومحركات الإجابة</h1>
+        <h1 className="page-title">الظهور في البحث ومحركات الإجابة</h1>
         <p className="text-stone-600">إعدادات SEO وAEO للمتجر ولكل منتج. نولّد البيانات المنظمة وخريطة الموقع وملف robots.txt وllms.txt تلقائيًا.</p>
       </header>
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
-      {saved && <p role="status" className="rounded-xl bg-teal-50 p-3 text-teal-900">تم الحفظ.</p>}
+      {error && <p role="alert" className="alert-error">{error}</p>}
+      {saved && <p role="status" className="alert-ok">تم الحفظ.</p>}
 
       <section aria-labelledby="products-seo" className="grid gap-3">
         <div className="flex items-center justify-between">
@@ -75,7 +75,7 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
           <p className="card text-stone-600">لا توجد منتجات بعد.</p>
         ) : (
           <div className="card overflow-x-auto p-0">
-            <table className="w-full text-sm">
+            <table className="table">
               <thead className="bg-stone-50 text-right text-stone-600">
                 <tr><th className="p-3">المنتج</th><th className="p-3">النتيجة</th><th className="p-3">ما ينقص</th><th className="p-3"></th></tr>
               </thead>
@@ -102,7 +102,7 @@ export default async function SeoPage({ searchParams }: { searchParams: Promise<
           </label>
           <button className="btn-secondary">اقترح بالذكاء الاصطناعي</button>
         </form>
-        {sug && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">عبّأنا الحقول باقتراح ({sug.model}). راجعها ثم احفظ.</p>}
+        {sug && <p role="status" className="alert-warn">عبّأنا الحقول باقتراح ({sug.model}). راجعها ثم احفظ.</p>}
         <SerpPreview title={v.title || store!.name.ar} description={v.description || ""} url={`${base}/`} />
         <form action={saveAction} key={sug?.id ?? "saved"} className="card grid gap-4">
           <label className="block"><span className="label">عنوان الصفحة الرئيسية</span>

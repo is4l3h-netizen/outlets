@@ -73,7 +73,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
   if (me) {
     const orders = await customerOrders(store.id, me.id);
     return (
-      <section className="space-y-4">
+      <section className="mx-auto w-full max-w-2xl space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold">حسابي</h1>
           <form action={logout.bind(null, host)}>
@@ -108,10 +108,10 @@ export default async function AccountPage({ params, searchParams }: Props) {
   const phone = jar.get(PHONE_COOKIE)?.value;
   const codeStep = Boolean(sent && phone);
   return (
-    <section className="mx-auto max-w-sm space-y-4">
+    <section className="mx-auto w-full max-w-2xl mx-auto max-w-sm space-y-4">
       <h1 className="text-xl font-bold">تسجيل الدخول</h1>
       {error && (
-        <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">
+        <p role="alert" className="alert-error">
           {error}
         </p>
       )}

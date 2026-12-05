@@ -29,11 +29,11 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ i
   const members = await listMembers(ctx);
   return (
     <div className="grid gap-5">
-      <h1 className="text-2xl font-bold">الفريق</h1>
-      {invite && <p className="rounded-xl bg-teal-50 p-3 text-sm">أرسل رابط الدعوة للعضو (صالح 7 أيام): <code dir="ltr" className="break-all">{invite}</code></p>}
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
+      <h1 className="page-title">الفريق</h1>
+      {invite && <p className="alert-ok">أرسل رابط الدعوة للعضو (صالح 7 أيام): <code dir="ltr" className="break-all">{invite}</code></p>}
+      {error && <p role="alert" className="alert-error">{error}</p>}
       <div className="card p-0">
-        <table className="w-full text-sm">
+        <table className="table">
           <thead className="bg-stone-50 text-right"><tr><th className="p-3">الاسم</th><th>البريد</th><th>الدور</th><th>التحقق الثنائي</th></tr></thead>
           <tbody>
             {members.map((m) => (
