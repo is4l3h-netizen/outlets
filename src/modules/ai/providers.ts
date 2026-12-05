@@ -40,6 +40,10 @@ export const PRICES: Record<string, [number, number]> = {
   "claude-sonnet-5-5": [2, 10],
   "claude-haiku-5-5": [0.1, 0.5],
   "claude-opus-4-8": [5, 25],
+  // Gemini list prices (2027 rates; promotional rates until then are lower).
+  "gemini-4-argon": [4, 20],
+  "gemini-3.8-flash": [1.5, 7.5],
+  "gemini-3.5-flash-lite": [0.3, 2.5],
   fake: [0, 0],
 };
 

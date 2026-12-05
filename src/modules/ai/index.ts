@@ -8,6 +8,7 @@
  * text and SEO fields built on the merchant's keywords and short description
  * (a photo is optional extra context).
  */
+import { geminiProvider } from "./gemini";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -43,8 +44,8 @@ const PRODUCT_COPY_SYSTEM = `أنت كاتب محتوى لمتاجر إلكتر�
 - لا تذكر المنافسين ولا تستخدم صيغ التفضيل المطلق (الأفضل، رقم 1).
 - slug بالإنجليزية بحروف صغيرة وشرطات فقط.`;
 
-export const providers: Record<string, AiProvider> = { anthropic: anthropicProvider };
-export const PROVIDER_LABELS: Record<string, string> = { anthropic: "Anthropic (Claude)" };
+export const providers: Record<string, AiProvider> = { anthropic: anthropicProvider, gemini: geminiProvider };
+export const PROVIDER_LABELS: Record<string, string> = { anthropic: "Anthropic (Claude)", gemini: "Google (Gemini)" };
 let override: AiProvider | undefined;
 /** Test hook: route every task to this provider. */
 export const setAiProvider = (p: AiProvider | undefined) => (override = p);
