@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { withStore } from "@/db/client";
 import { order } from "@/db/schema";
-import { parseGoogle, parseNominatim, parseSpl, resetGeoCache, reverseGeocode, mapsLink, type Fetcher } from "@/modules/geo";
+import { geocodeShortAddress, parseGoogle, parseNominatim, parseSpl, resetGeoCache, reverseGeocode, mapsLink, type Fetcher } from "@/modules/geo";
 import { createOrder } from "@/modules/checkout";
 import { allow } from "@/lib/rate-limit";
 import { checkoutBase, makePhysical, makeStore, uid } from "./helpers";
@@ -89,6 +89,69 @@ describe("reverseGeocode", () => {
 
   it("builds a maps link for the courier", () => {
     expect(mapsLink(24.7, 46.6)).toBe("https://www.google.com/maps?q=24.7,46.6");
+  });
+});
+
+// Google returns the short national address as the building's "premise" component.
+const GOOGLE_SHORT = {
+  status: "OK",
+  results: [{
+    formatted_address: "RRRD2929، طريق الملك فهد، العليا، الرياض 12211",
+    geometry: { location: { lat: 24.6995, lng: 46.6849 } },
+    address_components: [
+      { long_name: "RRRD2929", short_name: "RRRD2929", types: ["premise"] },
+      { long_name: "طريق الملك فهد", types: ["route"] },
+      { long_name: "العليا", types: ["sublocality_level_1", "sublocality"] },
+      { long_name: "الرياض", types: ["locality"] },
+      { long_name: "12211", types: ["postal_code"] },
+    ],
+  }],
+};
+
+describe("short national address via Google", () => {
+  beforeEach(() => resetGeoCache());
+
+  it("reads the short address from the premise component and takes the building number from it", () => {
+    expect(parseGoogle(GOOGLE_SHORT, 24.7, 46.68)).toMatchObject({ shortAddress: "RRRD2929", buildingNumber: "2929", postCode: "12211", city: "الرياض" });
+  });
+
+  it("falls back to the formatted address, and ignores non-matching premises", () => {
+    const r = structuredClone(GOOGLE_SHORT);
+    r.results[0]!.address_components[0] = { long_name: "برج المملكة", short_name: "برج المملكة", types: ["premise"] };
+    r.results[0]!.formatted_address = "RRRD 2929، الرياض";
+    expect(parseGoogle(r, 24.7, 46.68)!.shortAddress).toBe("RRRD2929");
+    r.results[0]!.formatted_address = "الرياض";
+    expect(parseGoogle(r, 24.7, 46.68)!.shortAddress).toBeUndefined();
+    expect(parseGoogle(GOOGLE, 24.7, 46.6)!.shortAddress).toBeUndefined();
+  });
+
+  it("reverse geocoding through Google now fills the short address", async () => {
+    const { f } = fakeFetch({ "maps.googleapis.com": GOOGLE_SHORT });
+    const a = await reverseGeocode(24.6995, 46.6849, { googleKey: "g", userAgent: "t", fetcher: f });
+    expect(a).toMatchObject({ source: "google", shortAddress: "RRRD2929" });
+  });
+
+  it("turns a typed short address into a point and fields, once per code", async () => {
+    const { f, calls } = fakeFetch({ "maps.googleapis.com": GOOGLE_SHORT });
+    const a = await geocodeShortAddress("rrrd 2929", { googleKey: "g", userAgent: "t", fetcher: f });
+    expect(a).toMatchObject({ lat: 24.6995, lng: 46.6849, shortAddress: "RRRD2929", district: "العليا", buildingNumber: "2929" });
+    const u = new URL(calls[0]!);
+    expect(u.searchParams.get("address")).toBe("RRRD2929");
+    expect(u.searchParams.get("components")).toBe("country:SA");
+    await geocodeShortAddress("RRRD2929", { googleKey: "g", userAgent: "t", fetcher: f });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("returns null without a key, for bad codes, for no result, and outside Saudi Arabia", async () => {
+    const { f, calls } = fakeFetch({ "maps.googleapis.com": { status: "ZERO_RESULTS", results: [] } });
+    expect(await geocodeShortAddress("RRRD2929", { userAgent: "t", fetcher: f })).toBeNull();
+    expect(await geocodeShortAddress("RRR2929", { googleKey: "g", userAgent: "t", fetcher: f })).toBeNull();
+    expect(calls).toHaveLength(0);
+    expect(await geocodeShortAddress("ABCD1234", { googleKey: "g", userAgent: "t", fetcher: f })).toBeNull();
+    const abroad = structuredClone(GOOGLE_SHORT);
+    abroad.results[0]!.geometry.location = { lat: 51.5, lng: -0.12 };
+    const g2 = fakeFetch({ "maps.googleapis.com": abroad });
+    expect(await geocodeShortAddress("LOND1234", { googleKey: "g", userAgent: "t", fetcher: g2.f })).toBeNull();
   });
 });
 
