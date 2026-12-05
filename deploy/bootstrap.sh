@@ -186,6 +186,8 @@ if ! grep -q "outlets-actions-deploy" /home/deploy/.ssh/authorized_keys 2>/dev/n
   chmod 600 /home/deploy/.ssh/authorized_keys
   say "Step for you: add 3 secrets in GitHub (repository → Settings → Secrets and variables → Actions → New repository secret)"
   echo "This key can only run the deploy script on this server. It is shown once and then deleted from the server."
+  echo "Paste these ONLY into GitHub Secrets. Never send the key in chat or email."
+  echo "If it leaks: sudo bash $APP_DIR/deploy/rotate-deploy-key.sh"
   echo
   echo "Name: DEPLOY_HOST"
   echo "$IP"
