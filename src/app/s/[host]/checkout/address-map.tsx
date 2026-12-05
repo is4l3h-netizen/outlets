@@ -14,9 +14,13 @@ const RIYADH: [number, number] = [24.7136, 46.6753];
 const TILE_URL = process.env.NEXT_PUBLIC_MAP_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const TILE_ATTRIBUTION = process.env.NEXT_PUBLIC_MAP_ATTRIBUTION ?? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
-type Props = { onResolve: (a: GeoAddress | null, point: { lat: number; lng: number }) => void };
+type Props = {
+  onResolve: (a: GeoAddress | null, point: { lat: number; lng: number }) => void;
+  /** A point found elsewhere (e.g. from the short address): moves the pin without re-reading the address. */
+  focus?: { lat: number; lng: number; seq: number };
+};
 
-export function AddressMap({ onResolve }: Props) {
+export function AddressMap({ onResolve, focus }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
   const marker = useRef<Leaflet.Marker | null>(null);
@@ -87,6 +91,16 @@ export function AddressMap({ onResolve }: Props) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    if (!focus) return;
+    if (!map.current) {
+      pending.current = { lat: focus.lat, lng: focus.lng };
+      return;
+    }
+    marker.current!.setLatLng([focus.lat, focus.lng]);
+    map.current.setView([focus.lat, focus.lng], 17);
+  }, [focus]);
 
   useEffect(
     () => () => {

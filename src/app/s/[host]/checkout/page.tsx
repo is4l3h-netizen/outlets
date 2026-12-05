@@ -6,6 +6,7 @@ import { AppError } from "@/lib/errors";
 import { formatSar } from "@/lib/money";
 import { placeOrder } from "./actions";
 import { CheckoutForm } from "./form";
+import { shortAddressLookupEnabled } from "@/modules/geo";
 
 export const metadata = { title: "إتمام الشراء", robots: { index: false } };
 
@@ -63,6 +64,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
           idempotencyKey={randomUUID()}
           requiresShipping={q.requiresShipping}
           hasDigital={q.hasDigital}
+          shortLookup={shortAddressLookupEnabled()}
           payLabel={q.hasDigital && !q.requiresShipping ? `ادفع واستلم الآن ${formatSar(q.totalHalalas)}` : `ادفع ${formatSar(q.totalHalalas)}`}
         />
       )}
