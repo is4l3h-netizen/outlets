@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { totpCode } from "../src/lib/totp";
 
+// Runs after 1-purchase.spec.ts (workers: 1, files in name order) so the store has paid orders.
 test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }) => {
   await page.goto("/admin/login");
   await page.getByLabel("البريد الإلكتروني").fill("owner@demo.test");
