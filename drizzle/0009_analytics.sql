@@ -1,0 +1,1 @@
+ALTER TABLE "store" ADD COLUMN "analytics" jsonb DEFAULT '{}'::jsonb NOT NULL;
