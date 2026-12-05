@@ -294,6 +294,11 @@ export type Address = {
   district?: string;
   street?: string;
   details?: string;
+  buildingNumber?: string;
+  postCode?: string;
+  /** Pin from the checkout map, for the courier. */
+  lat?: number;
+  lng?: number;
 };
 
 export type ConsentState = { analytics: boolean; ads: boolean; at: string };

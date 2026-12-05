@@ -7,6 +7,7 @@ import { refundOrder } from "@/modules/payments";
 import { can } from "@/modules/auth/permissions";
 import { AppError } from "@/lib/errors";
 import { formatSar, sarToHalalas } from "@/lib/money";
+import { mapsLink } from "@/modules/geo";
 import { STATUS_AR } from "../../../_lib/labels";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,10 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
           <p>{o.contactName ?? "—"}</p>
           <p dir="ltr" className="text-right">{o.contactPhone}</p>
           {o.contactEmail && <p dir="ltr" className="text-right">{o.contactEmail}</p>}
-          {o.shippingAddress && <p className="mt-2">{[o.shippingAddress.shortAddress, o.shippingAddress.city, o.shippingAddress.district, o.shippingAddress.details].filter(Boolean).join("، ")}</p>}
+          {o.shippingAddress && <p className="mt-2">{[o.shippingAddress.shortAddress, o.shippingAddress.city, o.shippingAddress.district, o.shippingAddress.details, o.shippingAddress.postCode].filter(Boolean).join("، ")}</p>}
+          {o.shippingAddress?.lat != null && o.shippingAddress.lng != null && (
+            <a className="text-teal-800 underline" href={mapsLink(o.shippingAddress.lat, o.shippingAddress.lng)} target="_blank" rel="noreferrer">الموقع على الخريطة</a>
+          )}
         </section>
         <section className="card text-sm">
           <h2 className="mb-2 font-semibold">المبالغ</h2>
