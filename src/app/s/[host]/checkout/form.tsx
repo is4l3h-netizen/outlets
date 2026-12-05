@@ -13,9 +13,11 @@ type Props = {
   requiresShipping: boolean;
   hasDigital: boolean;
   payLabel: string;
+  /** Short address → map point lookup is available (Google key set). */
+  shortLookup?: boolean;
 };
 
-export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigital, payLabel }: Props) {
+export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigital, payLabel, shortLookup }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const v = state.values ?? {};
   const [addr, setAddr] = useState<AddressFields>({
@@ -29,6 +31,26 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
     lng: v.lng ?? "",
   });
   const set = (k: keyof AddressFields) => (e: React.ChangeEvent<HTMLInputElement>) => setAddr((a) => ({ ...a, [k]: e.target.value }));
+  const [focus, setFocus] = useState<{ lat: number; lng: number; seq: number }>();
+  const [lookup, setLookup] = useState<"idle" | "loading" | "found" | "notfound" | "error">("idle");
+  const codeReady = /^[A-Za-z]{4}\d{4}$/.test(addr.shortAddress.replace(/\s/g, ""));
+  async function findShortAddress() {
+    setLookup("loading");
+    try {
+      const res = await fetch(`/geo/short?code=${encodeURIComponent(addr.shortAddress.replace(/\s/g, ""))}`);
+      const body = (await res.json()) as { address: GeoAddress | null };
+      if (!res.ok || !body.address) {
+        setLookup(res.status === 404 ? "notfound" : "error");
+        return;
+      }
+      const g = body.address;
+      fromMap(g, { lat: g.lat, lng: g.lng });
+      setFocus((f) => ({ lat: g.lat, lng: g.lng, seq: (f?.seq ?? 0) + 1 }));
+      setLookup("found");
+    } catch {
+      setLookup("error");
+    }
+  }
   function fromMap(g: GeoAddress | null, p: { lat: number; lng: number }) {
     setAddr((a) => ({
       ...a,
@@ -69,14 +91,26 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
       {requiresShipping && (
         <section className="card grid gap-3">
           <h2 className="font-semibold">2. عنوان التوصيل</h2>
-          <AddressMap onResolve={fromMap} />
+          <AddressMap onResolve={fromMap} focus={focus} />
           <input type="hidden" name="lat" value={addr.lat} />
           <input type="hidden" name="lng" value={addr.lng} />
           <input type="hidden" name="buildingNumber" value={addr.buildingNumber} />
           <input type="hidden" name="postCode" value={addr.postCode} />
           <div>
             <label className="label" htmlFor="shortAddress">العنوان الوطني المختصر (مثل RRRD2929)</label>
-            <input className="input uppercase" id="shortAddress" name="shortAddress" maxLength={8} pattern="[A-Za-z]{4}[0-9]{4}" value={addr.shortAddress} onChange={set("shortAddress")} dir="ltr" />
+            <div className="flex gap-2">
+              <input className="input uppercase" id="shortAddress" name="shortAddress" maxLength={8} pattern="[A-Za-z]{4}[0-9]{4}" value={addr.shortAddress} onChange={set("shortAddress")} dir="ltr" />
+              {shortLookup && (
+                <button type="button" className="btn-secondary shrink-0" onClick={findShortAddress} disabled={!codeReady || lookup === "loading"}>
+                  {lookup === "loading" ? "نبحث…" : "ابحث"}
+                </button>
+              )}
+            </div>
+            {lookup !== "idle" && lookup !== "loading" && (
+              <p role="status" aria-live="polite" className={`mt-1 text-sm ${lookup === "found" ? "text-teal-800" : "text-amber-800"}`}>
+                {lookup === "found" ? "وجدنا العنوان وعبّأنا الحقول وحددنا الموقع، راجعها قبل الدفع." : lookup === "notfound" ? "لم نجد هذا العنوان المختصر، تحقق منه أو حدد موقعك على الخريطة." : "تعذر البحث الآن، أكمل الحقول يدويًا."}
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
