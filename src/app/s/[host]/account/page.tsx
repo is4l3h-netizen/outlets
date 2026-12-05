@@ -92,7 +92,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
                 <Link href={`/orders/${o.accessToken}`} className="flex items-center justify-between p-3">
                   <span>
                     {o.kind === "donation" ? "تبرع" : "طلب"} #{o.number}
-                    <span className="ms-2 text-xs text-stone-500">{o.createdAt.toLocaleDateString("ar-SA")}</span>
+                    <span className="ms-2 text-xs text-stone-600">{o.createdAt.toLocaleDateString("ar-SA")}</span>
                   </span>
                   <span className="text-sm">
                     {STATUS[o.status] ?? o.status} · {formatSar(o.totalHalalas)}
@@ -140,7 +140,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
             <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="05xxxxxxxx" required className="input" dir="ltr" />
           </label>
           <button className="btn w-full">أرسل رمز التحقق</button>
-          <p className="text-xs text-stone-500">نرسل الرمز عبر واتساب، وإن تعذر وصوله فبرسالة نصية.</p>
+          <p className="text-xs text-stone-600">نرسل الرمز عبر واتساب، وإن تعذر وصوله فبرسالة نصية.</p>
         </form>
       )}
     </section>

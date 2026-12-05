@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp", "@node-rs/argon2", "pg-boss"],
   experimental: { serverActions: { bodySizeLimit: "50mb" } },
   poweredByHeader: false,
+  // Put <title>/<meta> in the initial <head> for every client, not only known bots:
+  // AI answer engines and audit tools are not all on Next's bot list.
+  htmlLimitedBots: /.*/,
   async headers() {
     return [
       {
