@@ -2,7 +2,9 @@
  * Reverse geocoding for the checkout map: a point picked on the map (or the
  * device's location) becomes address fields. Providers, first available wins:
  *   1. SPL National Address (العنوان الوطني) when SPL_API_KEY is set: short address, building, postcode.
- *   2. Google Geocoding when GOOGLE_MAPS_API_KEY is set.
+ *   2. Google Geocoding when GOOGLE_MAPS_API_KEY is set. Google now returns the
+ *      short national address too (as the building's "premise" component), and
+ *      can geocode a typed short address back to a point: see geocodeShortAddress.
  *   3. OpenStreetMap Nominatim (no key; ≤1 request/second per its usage policy).
  * Results are cached by rounded coordinates.
  */
@@ -17,7 +19,7 @@ export type GeoAddress = {
   buildingNumber?: string;
   postCode?: string;
   additionalNumber?: string;
-  /** Saudi short national address, e.g. RRRD2929 (SPL only). */
+  /** Saudi short national address, e.g. RRRD2929 (SPL, or Google where it has it). */
   shortAddress?: string;
   formatted?: string;
   source: "spl" | "google" | "nominatim";
@@ -57,17 +59,38 @@ export function parseSpl(json: any, lat: number, lng: number): GeoAddress | null
   };
 }
 
-export function parseGoogle(json: any, lat: number, lng: number): GeoAddress | null {
+export const SHORT_ADDRESS_RE = /^[A-Z]{4}\d{4}$/;
+export const normalizeShortAddress = (s?: string) => {
+  const v = s?.replace(/[\s-]/g, "").toUpperCase();
+  return v && SHORT_ADDRESS_RE.test(v) ? v : undefined;
+};
+
+/** Looks for the short address in Google's components (premise first), then in the formatted address. */
+function googleShortAddress(r: any): string | undefined {
+  const comps: any[] = r.address_components ?? [];
+  const ordered = [...comps.filter((c) => c.types?.includes("premise")), ...comps];
+  for (const c of ordered) {
+    const v = normalizeShortAddress(c.short_name) ?? normalizeShortAddress(c.long_name);
+    if (v) return v;
+  }
+  const m = typeof r.formatted_address === "string" ? r.formatted_address.match(/\b([A-Z]{4})\s?(\d{4})\b/) : null;
+  return m ? `${m[1]}${m[2]}` : undefined;
+}
+
+export function parseGoogle(json: any, lat?: number, lng?: number): GeoAddress | null {
   const r = json?.results?.[0];
   if (!r) return null;
   const comp = (type: string) => r.address_components?.find((c: any) => c.types?.includes(type))?.long_name as string | undefined;
+  const shortAddress = googleShortAddress(r);
   return {
-    lat,
-    lng,
+    lat: lat ?? r.geometry?.location?.lat,
+    lng: lng ?? r.geometry?.location?.lng,
     city: comp("locality") ?? comp("administrative_area_level_2"),
     district: stripPrefix(comp("sublocality_level_1") ?? comp("sublocality") ?? comp("neighborhood")),
     street: comp("route"),
-    buildingNumber: comp("street_number"),
+    // The 4 digits of the short address are the building number.
+    buildingNumber: comp("street_number") ?? shortAddress?.slice(4),
+    shortAddress,
     postCode: comp("postal_code"),
     formatted: clean(r.formatted_address),
     source: "google",
@@ -104,6 +127,7 @@ function remember(key: string, v: GeoAddress | null) {
 
 export function resetGeoCache() {
   cache.clear();
+  shortCache.clear();
 }
 
 export type GeoConfig = { splKey?: string; googleKey?: string; userAgent: string; fetcher?: Fetcher };
@@ -157,6 +181,32 @@ export async function reverseGeocode(latIn: number, lngIn: number, cfg: GeoConfi
   nominatimQueue = run.catch(() => undefined);
   return remember(key, await run);
 }
+
+// ───────────── short address → point ─────────────
+
+const shortCache = new Map<string, GeoAddress | null>();
+
+/**
+ * Turns a typed short national address (e.g. RRRD2929) into a point and address
+ * fields, using Google Geocoding. Returns null when no key is set, nothing is
+ * found, or the result is outside Saudi Arabia.
+ */
+export async function geocodeShortAddress(code: string, cfg: GeoConfig = geoConfigFromEnv()): Promise<GeoAddress | null> {
+  const v = normalizeShortAddress(code);
+  if (!v || !cfg.googleKey) return null;
+  if (shortCache.has(v)) return shortCache.get(v)!;
+  const f = cfg.fetcher ?? fetch;
+  const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${v}&components=country:SA&language=ar&region=sa&key=${encodeURIComponent(cfg.googleKey)}`;
+  const res = await f(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`geocoder ${res.status}`);
+  const r = parseGoogle(await res.json());
+  const ok = r && pointSchema.safeParse({ lat: r.lat, lng: r.lng }).success ? { ...r, shortAddress: r.shortAddress ?? v } : null;
+  if (shortCache.size >= CACHE_MAX) shortCache.delete(shortCache.keys().next().value!);
+  shortCache.set(v, ok);
+  return ok;
+}
+
+export const shortAddressLookupEnabled = () => Boolean(geoConfigFromEnv().googleKey);
 
 /** Link for the courier / order screen. */
 export const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`;
