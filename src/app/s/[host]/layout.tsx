@@ -10,7 +10,12 @@ export default async function StoreLayout({ children, params }: { children: Reac
           <Link href="/" className="text-lg font-bold" style={{ color: "var(--brand)" }}>
             {store.name.ar}
           </Link>
-          {store.kind === "charity" && <span className="badge">جمعية</span>}
+          <div className="flex items-center gap-3">
+            {store.kind === "charity" && <span className="badge">جمعية</span>}
+            <Link href="/account" className="text-sm text-stone-700 underline-offset-4 hover:underline">
+              حسابي
+            </Link>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>

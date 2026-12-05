@@ -9,6 +9,7 @@ import { deliverDigital } from "@/modules/fulfillment";
 import { deliverMessage } from "@/modules/messaging";
 import { resolveAttempt } from "@/modules/payments";
 import { pollShipments } from "@/modules/shipping";
+import { otpFallback } from "@/modules/otp";
 
 export const handlers = {
   "expire-reservation": async (d: { storeId: string; orderId: string }) => expireOrder(d.storeId, d.orderId),
@@ -17,6 +18,7 @@ export const handlers = {
   "send-message": async (d: { storeId: string; kind: "outbound" | "donation_receipt"; messageId?: string; orderId?: string }) =>
     d.kind === "outbound" ? deliverMessage(d.storeId, d.messageId!) : issueReceipt(d.storeId, d.orderId!),
   "process-image": async (d: { storeId: string; imageId: string }) => processImage(d.storeId, d.imageId),
+  "otp-fallback": async (d: { storeId: string; challengeId: string }) => otpFallback(d.storeId, d.challengeId),
   sweep: async () => {
     // Safety net for expiry jobs that were lost: cross-store scan (platform role), then per-store work.
     const due = await platformDb()

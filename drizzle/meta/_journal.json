@@ -29,6 +29,13 @@
       "when": 1796434262448,
       "tag": "0003_shipping",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796434647027,
+      "tag": "0004_otp_login",
+      "breakpoints": true
     }
   ]
 }

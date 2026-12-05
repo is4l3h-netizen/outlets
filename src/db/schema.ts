@@ -613,3 +613,35 @@ export const shipment = pgTable(
     index("shipment_open").on(t.status),
   ],
 );
+
+// ───────────────────────────── customer OTP login ─────────────────────────────
+
+export const otpChallenge = pgTable(
+  "otp_challenge",
+  {
+    id: id(),
+    storeId: storeId(),
+    phone: text("phone").notNull(),
+    codeHash: text("code_hash").notNull(),
+    /** The code sealed with MASTER_KEY so the SMS fallback resends the same code; cleared once used. */
+    codeSealed: text("code_sealed"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    /** WhatsApp message id, matched against delivery-status webhooks. */
+    waMessageId: text("wa_message_id"),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    smsSentAt: timestamp("sms_sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("otp_store_phone_created").on(t.storeId, t.phone, t.createdAt), index("otp_wa_message").on(t.waMessageId)],
+);
+
+export const customerSession = pgTable("customer_session", {
+  id: id(),
+  storeId: storeId(),
+  customerId: uuid("customer_id").notNull().references(() => customer.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
