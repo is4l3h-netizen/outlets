@@ -14,6 +14,7 @@ export const QUEUES = {
   deliverDigital: "deliver-digital",
   sendMessage: "send-message",
   processImage: "process-image",
+  otpFallback: "otp-fallback",
   sweep: "sweep",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

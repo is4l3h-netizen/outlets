@@ -15,6 +15,18 @@ const schema = z.object({
   STORAGE_DIR: z.string().default("./.storage"),
   /** "sandbox" uses the in-app fake provider; "moyasar" calls the real API with each store's keys. */
   PAYMENTS_DRIVER: z.enum(["sandbox", "moyasar"]).default("sandbox"),
+  /** WhatsApp Cloud API (platform-wide sender for OTP). Unset → dev file driver. */
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_OTP_TEMPLATE: z.string().default("verification_code"),
+  WHATSAPP_TEMPLATE_LANG: z.string().default("ar"),
+  /** Taqnyat SMS (fallback channel). Unset → dev file driver. */
+  TAQNYAT_TOKEN: z.string().optional(),
+  SMS_SENDER: z.string().optional(),
+  /** Seconds to wait for a WhatsApp "delivered" status before sending the SMS fallback. */
+  OTP_FALLBACK_SECONDS: z.coerce.number().default(20),
   NODE_ENV: z.string().default("development"),
 });
 
