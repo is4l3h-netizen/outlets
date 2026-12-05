@@ -47,8 +47,32 @@ export const store = pgTable("store", {
     .default({ primary: "#0f766e", accent: "#f59e0b" }),
   orderSeq: integer("order_seq").notNull().default(1000),
   refundLimitHalalas: integer("refund_limit_halalas").notNull().default(50000),
+  /** Search and answer-engine settings for the whole store. */
+  seo: jsonb("seo").$type<StoreSeo>().notNull().default({}),
   createdAt: createdAt(),
 });
+
+export type StoreSeo = {
+  /** Home page title and description (fall back to the store name). */
+  title?: string;
+  description?: string;
+  /** Short "about the store" paragraph: used on the home page, in Organization data and llms.txt. */
+  about?: string;
+  /** Content of Google Search Console / Bing Webmaster verification meta tags. */
+  googleVerification?: string;
+  bingVerification?: string;
+  /** Let AI search crawlers (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot…) read the store. Default true. */
+  allowAiCrawlers?: boolean;
+  /** Store-level questions and answers (shipping, returns, payment) shown on the home page. */
+  faq?: { q: string; a: string }[];
+};
+
+export type ProductSeo = {
+  title?: string;
+  description?: string;
+  keywords?: string;
+  faq?: { q: string; a: string }[];
+};
 
 export const domainKind = pgEnum("domain_kind", ["subdomain", "custom"]);
 
@@ -143,7 +167,10 @@ export const product = pgTable(
     description: jsonb("description").$type<I18nText>().notNull().default({ ar: "" }),
     /** Option names, e.g. [{ar:"المقاس"}, {ar:"اللون"}]. */
     options: jsonb("options").$type<I18nText[]>().notNull().default([]),
+    seo: jsonb("seo").$type<ProductSeo>().notNull().default({}),
     createdAt: createdAt(),
+    /** Content changes (shown as "آخر تحديث" and used as the sitemap lastmod). */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("product_store_slug").on(t.storeId, t.slug)],
 );

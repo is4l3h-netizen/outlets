@@ -108,6 +108,8 @@ export const fakeProvider: AiProvider = {
   async generate(req) {
     const hint =
       req.prompt.match(/الاسم المقترح من التاجر: (.+)/)?.[1]?.trim() ||
+      req.prompt.match(/^اسم المنتج: (.+)$/m)?.[1]?.trim() ||
+      req.prompt.match(/^اسم المتجر: (.+)$/m)?.[1]?.trim() ||
       req.prompt.match(/الكلمات المفتاحية من التاجر[^:]*: ([^،,\n]+)/)?.[1]?.trim() ||
       "منتج";
     const output = {
@@ -119,6 +121,15 @@ export const fakeProvider: AiProvider = {
       imageAltAr: `صورة ${hint}`,
       seoTitleAr: hint,
       seoDescriptionAr: `اشترِ ${hint} أونلاين مع توصيل داخل السعودية.`,
+      // Fields of the SEO tasks (one canned object serves every task schema; zod drops the rest).
+      title: `${hint} | تسوق أونلاين بتوصيل داخل السعودية`,
+      description: `${hint} بجودة عالية وسعر شامل الضريبة، مع توصيل سريع داخل المملكة ودفع آمن بمدى والبطاقات وApple Pay.`,
+      keywords: `${hint}، شراء ${hint}، ${hint} أونلاين`,
+      about: `متجر سعودي يقدم ${hint} بجودة عالية. (نص تجريبي: فعّل مزود الذكاء الاصطناعي للحصول على نص حقيقي.)`,
+      faq: [
+        { q: "كم يستغرق التوصيل؟", a: "يصل الطلب عادة خلال 2 إلى 5 أيام عمل داخل المملكة." },
+        { q: "ما طرق الدفع المتاحة؟", a: "مدى والبطاقات الائتمانية وApple Pay عبر صفحة دفع آمنة." },
+      ],
     };
     const parsed = req.schema.safeParse(output);
     if (!parsed.success) return { status: "invalid", model: "fake", inputTokens: 0, outputTokens: 0, error: parsed.error.message };

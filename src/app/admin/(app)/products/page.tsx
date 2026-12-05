@@ -21,8 +21,10 @@ async function createAction(form: FormData) {
   const price = sarToHalalas(Number(form.get("price")));
   const stock = Number(form.get("stock") ?? 0);
   const slug = String(form.get("slug")).trim().toLowerCase();
+  const draftForSeo = form.get("draftId") ? await getDraft(ctx.storeId, String(form.get("draftId"))) : null;
   try {
     const p = await createProduct(ctx, {
+      seo: draftForSeo ? { title: draftForSeo.draft.seoTitleAr, description: draftForSeo.draft.seoDescriptionAr } : {},
       type,
       slug,
       title: { ar: String(form.get("title")), en: String(form.get("titleEn") || "") || undefined },

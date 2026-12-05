@@ -24,9 +24,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin", label: "الرئيسية", show: true },
     { href: "/admin/products", label: "المنتجات", show: active.kind === "commerce" && can(ctx.role, "catalog.read") },
     { href: "/admin/campaigns", label: "الحملات", show: active.kind === "charity" && can(ctx.role, "campaigns.manage") },
+    { href: "/admin/seo", label: "الظهور في البحث", show: active.kind === "commerce" && can(ctx.role, "seo.manage") },
     { href: "/admin/orders", label: active.kind === "charity" ? "التبرعات" : "الطلبات", show: can(ctx.role, "orders.read") },
     { href: "/admin/team", label: "الفريق", show: can(ctx.role, "team.manage") },
-    { href: "/admin/settings", label: "الدفع", show: can(ctx.role, "payments.keys") },
+    { href: "/admin/settings", label: "الإعدادات", show: can(ctx.role, "payments.keys") },
     { href: "/admin/audit", label: "سجل التدقيق", show: can(ctx.role, "audit.read") },
   ];
   return (

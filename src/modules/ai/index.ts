@@ -149,14 +149,8 @@ export async function draftProductCopy(
   if (input.image && !IMAGE_TYPES.includes(input.image.contentType)) throw new AppError("bad_image", "نوع الصورة غير مدعوم");
   if (input.image && input.image.data.length > 10 * 1024 * 1024) throw new AppError("too_large", "حجم الصورة أكبر من 10 ميغابايت");
 
-  const cfg = await taskConfig("product_copy");
-  if (!cfg.enabled) throw new AppError("ai_disabled", "توليد المحتوى متوقف حالياً");
-  // The store's own key (from the dashboard) wins; otherwise the platform's, which is rationed per month.
-  const own = await storeKey_(actor.storeId);
-  if (!own) {
-    const usage = await usageThisMonth(actor.storeId, now);
-    if (usage.calls >= usage.limit) throw new AppError("ai_quota", `بلغت حد ${usage.limit} مسودة هذا الشهر. أضف مفتاحك من الإعدادات لتجاوز الحد.`, 429);
-  }
+  // Check the quota before storing the photo.
+  await resolveRunner(actor.storeId, "product_copy", now);
 
   let imageKey: string | null = null;
   const images: ImageInput[] = [];
@@ -180,35 +174,53 @@ export async function draftProductCopy(
     .filter(Boolean)
     .join("\n");
 
+  const r = await runAiTask(actor, { task: "product_copy", system: PRODUCT_COPY_SYSTEM, prompt, images, schema: productCopySchema, imageKey, clean: cleanCopy }, now);
+  return { id: r.id, draft: r.output, model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicroUsd: r.costMicroUsd };
+}
+
+/** Which provider, model and key a task runs with for this store; enforces the platform quota. */
+async function resolveRunner(storeId: string, task: string, now: Date) {
+  const cfg = await taskConfig(task);
+  if (!cfg.enabled) throw new AppError("ai_disabled", "توليد المحتوى متوقف حالياً");
+  // The store's own key (from the dashboard) wins; otherwise the platform's, which is rationed per month.
+  const own = await storeKey_(storeId);
+  if (!own) {
+    const usage = await usageThisMonth(storeId, now);
+    if (usage.calls >= usage.limit) throw new AppError("ai_quota", `بلغت حد ${usage.limit} مسودة هذا الشهر. أضف مفتاحك من الإعدادات لتجاوز الحد.`, 429);
+  }
   const provider = own ? providerFor(own.provider) : override ?? (env().AI_DRIVER === "fake" ? fakeProvider : providers[cfg.provider]);
   if (!provider) throw new AppError("ai_provider", "مزود الذكاء الاصطناعي غير مهيأ");
-  const model = own?.model ?? cfg.model;
+  return { cfg, provider, apiKey: own?.apiKey, model: own?.model ?? cfg.model };
+}
+
+/**
+ * Runs one AI task for a store: provider/model/key resolution, quota, call,
+ * structured output, and the call log. The output is a draft for review.
+ */
+export async function runAiTask<S extends z.ZodType>(
+  actor: Actor,
+  t: { task: string; system: string; prompt: string; images?: ImageInput[]; schema: S; imageKey?: string | null; clean?: (o: z.infer<S>) => z.infer<S> },
+  now = new Date(),
+) {
+  const { cfg, provider, apiKey, model } = await resolveRunner(actor.storeId, t.task, now);
+  const imageKey = t.imageKey ?? null;
   const started = Date.now();
   let result;
   try {
-    result = await provider.generate({
-      apiKey: own?.apiKey,
-      model,
-      effort: cfg.effort as "medium",
-      maxTokens: cfg.maxTokens,
-      system: PRODUCT_COPY_SYSTEM,
-      prompt,
-      images,
-      schema: productCopySchema,
-    });
+    result = await provider.generate({ apiKey, model, effort: cfg.effort as "medium", maxTokens: cfg.maxTokens, system: t.system, prompt: t.prompt, images: t.images ?? [], schema: t.schema });
   } catch (e) {
-    await log(actor, { provider: provider.name, model, status: "error", error: (e as Error).message.slice(0, 500), latencyMs: Date.now() - started, imageKey });
+    await log(actor, t.task, { provider: provider.name, model, status: "error", error: (e as Error).message.slice(0, 500), latencyMs: Date.now() - started, imageKey });
     throw new AppError("ai_failed", "تعذر توليد المحتوى الآن، حاول بعد قليل", 502);
   }
   const latencyMs = Date.now() - started;
   const tokens = { inputTokens: result.inputTokens, outputTokens: result.outputTokens, costMicroUsd: costMicroUsd(result.model, result.inputTokens, result.outputTokens) };
   if (result.status !== "ok") {
-    await log(actor, { provider: provider.name, model: result.model, status: result.status, error: result.error, latencyMs, imageKey, ...tokens });
-    throw new AppError("ai_failed", result.status === "refused" ? "رفض النموذج هذا الطلب، جرّب صورة أو وصفاً آخر" : "لم يكتمل الرد، حاول مرة أخرى", 502);
+    await log(actor, t.task, { provider: provider.name, model: result.model, status: result.status, error: result.error, latencyMs, imageKey, ...tokens });
+    throw new AppError("ai_failed", result.status === "refused" ? "رفض النموذج هذا الطلب، جرّب صياغة أخرى" : "لم يكتمل الرد، حاول مرة أخرى", 502);
   }
-  const draft = cleanCopy(result.output);
-  const id = await log(actor, { provider: provider.name, model: result.model, status: "ok", output: draft, latencyMs, imageKey, ...tokens });
-  return { id, draft, model: result.model, ...tokens };
+  const output = (t.clean ? t.clean(result.output) : result.output) as z.infer<S>;
+  const id = await log(actor, t.task, { provider: provider.name, model: result.model, status: "ok", output: output as Record<string, unknown>, latencyMs, imageKey, ...tokens });
+  return { id, output, model: result.model, ...tokens };
 }
 
 function cleanCopy(c: ProductCopy): ProductCopy {
@@ -224,7 +236,8 @@ function cleanCopy(c: ProductCopy): ProductCopy {
 
 async function log(
   actor: Actor,
-  r: { provider: string; model: string; status: string; error?: string; output?: ProductCopy; latencyMs: number; imageKey: string | null; inputTokens?: number; outputTokens?: number; costMicroUsd?: number },
+  task: string,
+  r: { provider: string; model: string; status: string; error?: string; output?: Record<string, unknown>; latencyMs: number; imageKey: string | null; inputTokens?: number; outputTokens?: number; costMicroUsd?: number },
 ) {
   const [row] = await withStore(actor.storeId, (tx) =>
     tx
@@ -232,7 +245,7 @@ async function log(
       .values({
         storeId: actor.storeId,
         accountId: actor.accountId,
-        task: "product_copy",
+        task,
         provider: r.provider,
         model: r.model,
         status: r.status,
@@ -252,7 +265,9 @@ async function log(
 /** A saved draft of this store, for pre-filling the product form. */
 export async function getDraft(storeId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const [row] = await withStore(storeId, (tx) => tx.select().from(aiCallLog).where(and(eq(aiCallLog.id, id), eq(aiCallLog.status, "ok"))));
+  const [row] = await withStore(storeId, (tx) =>
+    tx.select().from(aiCallLog).where(and(eq(aiCallLog.id, id), eq(aiCallLog.status, "ok"), eq(aiCallLog.task, "product_copy"))),
+  );
   if (!row) return null;
   return { id: row.id, draft: row.output as ProductCopy, imageKey: row.imageKey, model: row.model };
 }

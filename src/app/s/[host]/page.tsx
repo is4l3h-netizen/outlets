@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { storeForHost } from "@/app/_lib/storefront";
+import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+import { jsonLdScript, storeJsonLd } from "@/modules/seo";
 import { listProducts } from "@/modules/catalog";
 import { listCampaigns } from "@/modules/donations";
 import { formatSar } from "@/lib/money";
@@ -23,9 +24,14 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
     );
   }
   const products = await listProducts(store.id, { activeOnly: true });
+  const seo = store.seo ?? {};
+  const origin = await requestOrigin();
   return (
-    <div>
-      <h1 className="mb-4 text-2xl font-bold">المنتجات</h1>
+    <div className="grid gap-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(storeJsonLd(store, origin)) }} />
+      <section>
+      <h1 className="mb-4 text-2xl font-bold">{seo.title ? store.name.ar : "المنتجات"}</h1>
+      {seo.about && <p className="-mt-2 mb-4 leading-7 text-stone-600">{seo.about}</p>}
       {products.length === 0 && <p className="text-stone-500">لا توجد منتجات منشورة بعد.</p>}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {products.map((p, i) => {
@@ -39,6 +45,22 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
           );
         })}
       </div>
+      </section>
+      {seo.faq && seo.faq.length > 0 && (
+        <section aria-labelledby="store-faq">
+          <h2 id="store-faq" className="mb-2 text-lg font-bold">أسئلة شائعة</h2>
+          <div className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
+            {seo.faq.map((f, i) => (
+              <details key={i} className="p-4">
+                <summary className="cursor-pointer list-none font-semibold">
+                  <h3 className="inline">{f.q}</h3>
+                </summary>
+                <p className="mt-2 leading-7 text-stone-700">{f.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

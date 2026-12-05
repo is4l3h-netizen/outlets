@@ -27,6 +27,9 @@ export const productInput = z.object({
   description: z.object({ ar: z.string(), en: z.string().optional() }).default({ ar: "" }),
   status: z.enum(["draft", "active", "archived"]).default("draft"),
   options: z.array(i18n).max(3).default([]),
+  seo: z
+    .object({ title: z.string().max(120).optional(), description: z.string().max(300).optional(), keywords: z.string().max(300).optional() })
+    .default({}),
   variants: z
     .array(
       z.object({
@@ -61,6 +64,7 @@ export async function createProduct(actor: Actor, raw: ProductInput) {
         description: input.description,
         status: input.status,
         options: input.options,
+        seo: input.seo,
       })
       .returning();
     const variants = await tx

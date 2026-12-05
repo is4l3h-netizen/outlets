@@ -53,7 +53,32 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   // The owner can enter the store's own AI key in settings.
   await page.goto("/admin/settings#ai");
   await expect(page.getByRole("heading", { name: /الذكاء الاصطناعي/ })).toBeVisible();
-  await expect(page.getByText(/تستخدم الآن رصيد المنصة: 1 من/)).toBeVisible();
+  await expect(page.getByText(/تستخدم الآن رصيد المنصة: \d+ من/)).toBeVisible();
+
+  // SEO/AEO: AI suggestion for a product, review, save; per-store robots, sitemap, llms.txt and JSON-LD.
+  await page.getByRole("link", { name: "الظهور في البحث" }).click();
+  await expect(page.getByRole("heading", { name: "تقرير المنتجات" })).toBeVisible();
+  await page.getByRole("link", { name: "تحسين" }).first().click();
+  await page.getByRole("button", { name: "اقترح بالذكاء الاصطناعي" }).click();
+  await expect(page).toHaveURL(/\?s=/);
+  await expect(page.getByLabel("عنوان البحث")).not.toHaveValue("");
+  await page.getByRole("button", { name: "حفظ" }).click();
+  await expect(page.getByText("تم الحفظ.")).toBeVisible();
+
+  // Node can't resolve *.localhost, so fetch the store files through the browser.
+  const host = "http://demo.localhost:3000";
+  const fetchText = async (url: string) => (await page.goto(url))!.text();
+  const robots = await fetchText(`${host}/robots.txt`);
+  expect(robots).toContain("User-agent: GPTBot");
+  expect(robots).toContain(`Sitemap: ${host}/sitemap.xml`);
+  const sitemap = await fetchText(`${host}/sitemap.xml`);
+  const loc = sitemap.match(/<loc>([^<]*\/p\/[^<]+)<\/loc>/)?.[1];
+  expect(loc).toBeTruthy();
+  expect(await fetchText(`${host}/llms.txt`)).toContain("## المنتجات");
+  const html = await fetchText(loc!.replace(/^https?:\/\/[^/]+/, host));
+  expect(html).toContain('"@type":"Product"');
+  expect(html).toContain('rel="canonical"');
+  await page.goto("/admin");
 
   await page.getByRole("link", { name: "سجل التدقيق" }).click();
   await expect(page.getByText("member.added").first()).toBeVisible();

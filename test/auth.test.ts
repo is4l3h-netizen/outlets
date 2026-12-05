@@ -31,9 +31,9 @@ async function ownerSession(email: string) {
 describe("role × permission matrix", () => {
   const expected: Record<Role, Permission[]> = {
     owner: Object.keys(PERMISSIONS) as Permission[],
-    manager: ["catalog.read", "catalog.write", "orders.read", "orders.fulfill", "refunds.create", "refunds.over_limit", "customers.read", "customers.export", "finance.read", "theme.edit", "marketing.manage", "settings.store"],
+    manager: ["catalog.read", "catalog.write", "orders.read", "orders.fulfill", "refunds.create", "refunds.over_limit", "customers.read", "customers.export", "finance.read", "theme.edit", "marketing.manage", "settings.store", "seo.manage"],
     orders: ["orders.read", "orders.fulfill", "refunds.create", "customers.read"],
-    marketer: ["catalog.read", "theme.edit", "marketing.manage"],
+    marketer: ["catalog.read", "theme.edit", "marketing.manage", "seo.manage"],
     charity_admin: ["catalog.read", "catalog.write", "orders.read", "refunds.create", "customers.read", "finance.read", "campaigns.manage"],
   };
   for (const role of ROLES) {
