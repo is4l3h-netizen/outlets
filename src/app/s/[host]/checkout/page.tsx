@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { placeOrder, sendCheckoutCode, verifyCheckoutCode } from "./actions";
 import { customerFromSession, SESSION_COOKIE } from "@/modules/otp";
 import { CheckoutForm } from "./form";
+import { TrackEvent } from "../_analytics/analytics";
 import { shortAddressLookupEnabled } from "@/modules/geo";
 
 export const metadata = { title: "إتمام الشراء", robots: { index: false } };
@@ -40,6 +41,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   return (
     <div className="mx-auto w-full max-w-2xl grid gap-5">
       <h1 className="text-xl font-bold">إتمام الشراء</h1>
+      <TrackEvent event={{ name: "begin_checkout", currency: store.currency, valueHalalas: q.totalHalalas, items: q.lines.map((l) => ({ id: l.sku ?? l.variantId, name: l.title.ar, priceHalalas: l.unitPriceHalalas, quantity: l.quantity })) }} />
       <section className="card">
         <ul className="grid gap-2">
           {q.lines.map((l) => (

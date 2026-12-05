@@ -9,6 +9,7 @@ import { listEntitlements, readOrderAccessToken, signDownload } from "@/modules/
 import { withStore } from "@/db/client";
 import { campaign, donation } from "@/db/schema";
 import { formatSar } from "@/lib/money";
+import { TrackEvent } from "../../_analytics/analytics";
 
 export const metadata = { title: "حالة الطلب", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -68,6 +69,20 @@ export default async function OrderPage({ params, searchParams }: Props) {
   return (
     <div className="mx-auto w-full max-w-2xl grid gap-5">
       {(pending || awaitingDelivery) && <meta httpEquiv="refresh" content="3" />}
+      {order.kind !== "donation" && (order.status === "paid" || order.status === "awaiting_cod") && (
+        <TrackEvent
+          once={`purchase-${order.id}`}
+          event={{
+            name: "purchase",
+            currency: store.currency,
+            valueHalalas: order.totalHalalas,
+            transactionId: String(order.number),
+            shippingHalalas: order.shippingHalalas,
+            taxHalalas: order.vatHalalas,
+            items: lines.map((l) => ({ id: l.sku ?? l.variantId ?? l.id, name: l.title.ar, priceHalalas: l.unitPriceHalalas, quantity: l.quantity })),
+          }}
+        />
+      )}
       <div className="card text-center">
         {pending && (
           <>

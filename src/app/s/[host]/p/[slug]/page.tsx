@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
 import { jsonLdScript, productJsonLd } from "@/modules/seo";
 import { availableQty, getProductBySlug } from "@/modules/catalog";
+import { TrackEvent } from "../../_analytics/analytics";
 import { formatSar } from "@/lib/money";
 import { ProductImage } from "../../product-image";
 
@@ -46,6 +47,7 @@ export default async function ProductPage({ params }: Props) {
   return (
     <article className="grid gap-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(ld) }} />
+      <TrackEvent event={{ name: "view_item", currency: store.currency, valueHalalas: first.priceHalalas, items: [{ id: first.sku ?? first.id, name: product.title.ar, priceHalalas: first.priceHalalas, quantity: 1 }] }} />
       <nav aria-label="مسار التنقل" className="-mb-4 text-sm text-stone-500">
         <Link href="/" className="hover:text-stone-900">{store.name.ar}</Link>
         <span aria-hidden className="mx-2">/</span>

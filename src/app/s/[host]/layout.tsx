@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+import { ConsentLink, StoreAnalytics } from "./_analytics/analytics";
 
 export async function generateMetadata({ params }: { params: Promise<{ host: string }> }): Promise<Metadata> {
   const { store } = await storeForHost((await params).host);
@@ -21,6 +22,8 @@ export async function generateMetadata({ params }: { params: Promise<{ host: str
 
 export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
+  const analytics = store.analytics ?? {};
+  const measured = Boolean(analytics.ga4Id || analytics.metaPixelId);
   return (
     <div className="flex min-h-dvh flex-col" style={{ ["--brand" as string]: store.theme.primary, ["--accent" as string]: store.theme.accent }}>
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
@@ -46,8 +49,10 @@ export default async function StoreLayout({ children, params }: { children: Reac
           <p className="font-semibold text-stone-700">{store.name.ar}</p>
           <p>الأسعار شاملة ضريبة القيمة المضافة · الدفع بمدى والبطاقات وApple Pay</p>
           {store.vatNumber && <p className="num">الرقم الضريبي: {store.vatNumber}</p>}
+          {measured && <p><ConsentLink /></p>}
         </div>
       </footer>
+      {measured && <StoreAnalytics ga4Id={analytics.ga4Id} metaPixelId={analytics.metaPixelId} />}
     </div>
   );
 }

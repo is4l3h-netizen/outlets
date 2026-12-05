@@ -52,8 +52,12 @@ export const store = pgTable("store", {
   seo: jsonb("seo").$type<StoreSeo>().notNull().default({}),
   /** Cash on delivery: off by default; extra fee and a cap on the order total. */
   cod: jsonb("cod").$type<CodSettings>().notNull().default({ enabled: false, feeHalalas: 0, maxHalalas: 200000 }),
+  /** Measurement IDs (GA4, Meta Pixel). Scripts load only after the visitor consents. */
+  analytics: jsonb("analytics").$type<StoreAnalytics>().notNull().default({}),
   createdAt: createdAt(),
 });
+
+export type StoreAnalytics = { ga4Id?: string; metaPixelId?: string };
 
 export type CodSettings = { enabled: boolean; feeHalalas: number; maxHalalas: number };
 
