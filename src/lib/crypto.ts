@@ -53,9 +53,10 @@ export function signToken(payload: Record<string, unknown>): string {
 export function verifyToken<T extends Record<string, unknown>>(token: string): T | null {
   const [body, mac] = token.split(".");
   if (!body || !mac) return null;
-  const expected = createHmac("sha256", env().SIGNING_KEY).update(body).digest();
-  const given = Buffer.from(mac, "base64url");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  // Compare the canonical base64url text, not decoded bytes: the last character
+  // carries padding bits, so different strings can decode to the same MAC.
+  const expected = createHmac("sha256", env().SIGNING_KEY).update(body).digest("base64url");
+  if (!safeEqual(mac, expected)) return null;
   try {
     return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T;
   } catch {
