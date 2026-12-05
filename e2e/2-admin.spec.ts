@@ -54,6 +54,9 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   await page.goto("/admin/settings#ai");
   await expect(page.getByRole("heading", { name: /الذكاء الاصطناعي/ })).toBeVisible();
   await expect(page.getByText(/تستخدم الآن رصيد المنصة: \d+ من/)).toBeVisible();
+  // The store's own WhatsApp, SMS and Maps keys live in the same settings page.
+  await expect(page.getByRole("heading", { name: /الربط: الرسائل والخرائط/ })).toBeVisible();
+  await expect(page.getByLabel("معرّف رقم الهاتف (Phone number ID)")).toBeVisible();
 
   // SEO/AEO: AI suggestion for a product, review, save; per-store robots, sitemap, llms.txt and JSON-LD.
   await page.getByRole("link", { name: "الظهور في البحث" }).click();

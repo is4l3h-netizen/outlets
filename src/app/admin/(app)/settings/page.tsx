@@ -6,6 +6,7 @@ import { dashboardSummary } from "@/modules/backoffice";
 import { AppError } from "@/lib/errors";
 import { env } from "@/lib/env";
 import { hasShippingConnection, saveShippingConnection } from "@/modules/shipping";
+import { IntegrationsSection } from "./integrations";
 import { getStoreAiSetting, PROVIDER_LABELS, providers, removeStoreAiSetting, saveStoreAiSetting, setStoreAiModel, usageThisMonth } from "@/modules/ai";
 
 const errUrl = (e: unknown, fallback: string) => `/admin/settings?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : e && typeof e === "object" && "issues" in e ? "تحقق من الحقول" : fallback)}#ai`;
@@ -74,16 +75,32 @@ async function saveAction(form: FormData) {
   redirect("/admin/settings?saved=1");
 }
 
-export default async function Settings({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string }> }) {
+const SECTIONS = [
+  { id: "payments", label: "الدفع" },
+  { id: "shipping", label: "الشحن" },
+  { id: "integrations", label: "الرسائل والخرائط" },
+  { id: "ai", label: "الذكاء الاصطناعي" },
+];
+
+export default async function Settings({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; k?: string }> }) {
   const ctx = await requireCtx("payments.keys");
-  const { error, saved } = await searchParams;
+  const { error: rawError, saved: rawSaved, k } = await searchParams;
+  // Integration cards show their own messages.
+  const error = k ? undefined : rawError;
+  const saved = k ? undefined : rawSaved;
   const s = await dashboardSummary(ctx);
   const shippingConnected = await hasShippingConnection(ctx.storeId);
   const ai = await getStoreAiSetting(ctx.storeId);
   const aiUsage = await usageThisMonth(ctx.storeId);
   return (
     <div className="grid gap-5">
-      <h1 className="page-title">حساب الدفع (ميسر)</h1>
+      <header className="grid gap-3">
+        <h1 className="page-title">الإعدادات</h1>
+        <nav aria-label="أقسام الإعدادات" className="flex flex-wrap gap-2">
+          {SECTIONS.map((x) => <a key={x.id} href={`#${x.id}`} className="btn-secondary min-h-9 py-1 text-sm">{x.label}</a>)}
+        </nav>
+      </header>
+      <h2 id="payments" className="section-title scroll-mt-28">حساب الدفع (ميسر)</h2>
       <p className="text-sm text-stone-600">
         الحالة الحالية: {s.paymentMode === "live" ? "وضع التشغيل" : s.paymentMode === "test" ? "وضع الاختبار" : "غير مربوط"}. المفاتيح تُشفَّر ولا تُعرض بعد الحفظ.
       </p>
@@ -99,7 +116,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <button className="btn sm:col-span-2">حفظ</button>
       </form>
 
-      <h2 className="mt-4 text-xl font-bold">الشحن</h2>
+      <h2 id="shipping" className="section-title mt-4 scroll-mt-28">الشحن</h2>
       <p className="text-sm text-stone-600">
         {shippingConnected ? "مزود الشحن مربوط." : "لا يوجد مزود شحن مربوط: الطلبات تُشحن يدويًا وتُسجّل أرقام التتبع من صفحة الطلب."} رابط تحديثات التتبع:{" "}
         <code dir="ltr" className="break-all">{`${env().PLATFORM_URL}/api/webhooks/shipping/torod/${ctx.storeId}`}</code>
@@ -119,7 +136,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <button className="btn sm:col-span-2">حفظ إعدادات الشحن</button>
       </form>
 
-      <h2 id="ai" className="mt-4 text-xl font-bold">الذكاء الاصطناعي (كتابة صفحات المنتجات)</h2>
+      <div className="mt-4">
+        <IntegrationsSection storeId={ctx.storeId} error={k ? rawError : undefined} saved={k ? rawSaved : undefined} kind={k} />
+      </div>
+
+      <h2 id="ai" className="section-title mt-4 scroll-mt-28">الذكاء الاصطناعي (كتابة صفحات المنتجات)</h2>
       <p className="text-sm text-stone-600">
         {ai
           ? `مربوط بحسابك لدى ${PROVIDER_LABELS[ai.provider] ?? ai.provider}، المفتاح المنتهي بـ ${ai.keyHint}. الاستهلاك يُحتسب على حسابك لدى المزود.`
