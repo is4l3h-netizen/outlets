@@ -1,0 +1,76 @@
+/**
+ * Outbound messages (email now; WhatsApp/SMS adapters next). Three purposes are
+ * kept apart: auth (OTP), transactional (tied to an order), marketing (needs
+ * recorded consent). Each logical message has a dedupe key and goes out once.
+ */
+import { eq } from "drizzle-orm";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { withStore, type Tx } from "@/db/client";
+import { outboundMessage } from "@/db/schema";
+import { env } from "@/lib/env";
+import { enqueue, QUEUES } from "@/lib/queue";
+import { renderTemplate } from "./templates";
+
+export type MessageInput = {
+  storeId: string;
+  channel: "email" | "whatsapp" | "sms";
+  to: string;
+  template: string;
+  purpose: "auth" | "transactional" | "marketing";
+  locale?: "ar" | "en";
+  vars: Record<string, unknown>;
+  dedupeKey: string;
+  marketingConsent?: boolean;
+};
+
+/** Queues a message inside the caller's transaction. Returns false if it was already queued. */
+export async function queueMessage(tx: Tx, m: MessageInput): Promise<boolean> {
+  if (m.purpose === "marketing" && !m.marketingConsent) throw new Error("marketing message without consent");
+  const rows = await tx
+    .insert(outboundMessage)
+    .values({
+      storeId: m.storeId,
+      channel: m.channel,
+      to: m.to,
+      template: m.template,
+      purpose: m.purpose,
+      locale: m.locale ?? "ar",
+      vars: m.vars,
+      dedupeKey: m.dedupeKey,
+    })
+    .onConflictDoNothing()
+    .returning({ id: outboundMessage.id });
+  if (rows.length === 0) return false;
+  await enqueue(tx, QUEUES.sendMessage, { storeId: m.storeId, kind: "outbound", messageId: rows[0]!.id }, { singletonKey: `msg:${rows[0]!.id}` });
+  return true;
+}
+
+export interface MessageDriver {
+  send(msg: { channel: string; to: string; subject: string; text: string; html: string }): Promise<void>;
+}
+
+/** Development driver: writes each message to <STORAGE_DIR>/outbox and logs it. */
+export const fileDriver: MessageDriver = {
+  async send(msg) {
+    const dir = path.join(path.resolve(env().STORAGE_DIR), "outbox");
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, `${Date.now()}-${Math.random().toString(36).slice(2)}.json`), JSON.stringify(msg, null, 2));
+    if (env().NODE_ENV !== "test") console.log(`[message] ${msg.channel} → ${msg.to}: ${msg.subject}`);
+  },
+};
+
+let driver: MessageDriver = fileDriver;
+export const setMessageDriver = (d: MessageDriver) => (driver = d);
+
+/** Sends one queued message; safe to call repeatedly (sends at most once). */
+export async function deliverMessage(storeId: string, messageId: string) {
+  return withStore(storeId, async (tx) => {
+    const [m] = await tx.select().from(outboundMessage).where(eq(outboundMessage.id, messageId)).for("update");
+    if (!m || m.sentAt) return false;
+    const rendered = renderTemplate(m.template, m.locale as "ar" | "en", m.vars);
+    await driver.send({ channel: m.channel, to: m.to, ...rendered });
+    await tx.update(outboundMessage).set({ sentAt: new Date() }).where(eq(outboundMessage.id, m.id));
+    return true;
+  });
+}

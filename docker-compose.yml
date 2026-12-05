@@ -1,0 +1,46 @@
+# Local/staging stack: PostgreSQL 16, migrations, web, worker.
+# Fill MASTER_KEY and SIGNING_KEY in .env first (see .env.example).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: platform
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    command: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    environment:
+      DATABASE_MIGRATOR_URL: postgres://postgres:postgres@db:5432/platform
+      APP_USER_PASSWORD: app_user
+      APP_PLATFORM_PASSWORD: app_platform
+    depends_on: { db: { condition: service_healthy } }
+
+  web:
+    build: .
+    env_file: .env
+    environment: &dbenv
+      DATABASE_URL: postgres://app_user:app_user@db:5432/platform
+      DATABASE_PLATFORM_URL: postgres://app_platform:app_platform@db:5432/platform
+      DATABASE_MIGRATOR_URL: postgres://postgres:postgres@db:5432/platform
+      STORAGE_DIR: /data
+    volumes: [storage:/data]
+    ports: ["3000:3000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  worker:
+    build: .
+    command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
+    env_file: .env
+    environment: *dbenv
+    volumes: [storage:/data]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+volumes:
+  pgdata:
+  storage:

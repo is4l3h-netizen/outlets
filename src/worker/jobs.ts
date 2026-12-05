@@ -1,0 +1,30 @@
+/** Job handlers, separate from the pg-boss wiring so they can be tested directly. */
+import { and, eq, lt } from "drizzle-orm";
+import { platformDb } from "@/db/client";
+import { order } from "@/db/schema";
+import { expireOrder } from "@/modules/checkout";
+import { processImage } from "@/modules/catalog";
+import { sweepCampaigns, issueReceipt } from "@/modules/donations";
+import { deliverDigital } from "@/modules/fulfillment";
+import { deliverMessage } from "@/modules/messaging";
+import { resolveAttempt } from "@/modules/payments";
+
+export const handlers = {
+  "expire-reservation": async (d: { storeId: string; orderId: string }) => expireOrder(d.storeId, d.orderId),
+  "resolve-payment": async (d: { storeId: string; attemptId: string }) => resolveAttempt(d.storeId, d.attemptId),
+  "deliver-digital": async (d: { storeId: string; orderId: string }) => deliverDigital(d.storeId, d.orderId),
+  "send-message": async (d: { storeId: string; kind: "outbound" | "donation_receipt"; messageId?: string; orderId?: string }) =>
+    d.kind === "outbound" ? deliverMessage(d.storeId, d.messageId!) : issueReceipt(d.storeId, d.orderId!),
+  "process-image": async (d: { storeId: string; imageId: string }) => processImage(d.storeId, d.imageId),
+  sweep: async () => {
+    // Safety net for expiry jobs that were lost: cross-store scan (platform role), then per-store work.
+    const due = await platformDb()
+      .select({ id: order.id, storeId: order.storeId })
+      .from(order)
+      .where(and(eq(order.status, "pending_payment"), lt(order.reservationExpiresAt, new Date())))
+      .limit(500);
+    for (const o of due) await expireOrder(o.storeId, o.id);
+    const campaigns = await sweepCampaigns();
+    return { expired: due.length, campaigns: campaigns.length };
+  },
+} as const;
