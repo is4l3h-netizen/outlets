@@ -107,7 +107,12 @@ export const checkoutSchema = z.object({
       district: z.string().optional(),
       street: z.string().optional(),
       details: z.string().optional(),
+      buildingNumber: z.string().regex(/^\d{4}$/).optional(),
+      postCode: z.string().regex(/^\d{5}$/).optional(),
+      lat: z.number().min(16).max(32.3).optional(),
+      lng: z.number().min(34.4).max(55.7).optional(),
     })
+    .refine((a) => (a.lat == null) === (a.lng == null), "lat and lng go together")
     .optional(),
   consent: z.object({ analytics: z.boolean(), ads: z.boolean() }).default({ analytics: false, ads: false }),
 });

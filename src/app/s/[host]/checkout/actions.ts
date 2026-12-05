@@ -22,7 +22,18 @@ export async function placeOrder(host: string, cart: { variantId: string; quanti
         phone: values.phone ?? "",
         name: values.name || undefined,
         email: values.email || undefined,
-        address: values.city ? { city: values.city, shortAddress: values.shortAddress?.toUpperCase() || undefined, district: values.district || undefined, details: values.details || undefined } : undefined,
+        address: values.city
+          ? {
+              city: values.city,
+              shortAddress: values.shortAddress?.toUpperCase() || undefined,
+              district: values.district || undefined,
+              details: values.details || undefined,
+              buildingNumber: values.buildingNumber || undefined,
+              postCode: values.postCode || undefined,
+              lat: values.lat ? Number(values.lat) : undefined,
+              lng: values.lng ? Number(values.lng) : undefined,
+            }
+          : undefined,
         consent: { analytics: values.consent === "on", ads: values.consent === "on" },
       },
       values.idempotencyKey ?? "",
