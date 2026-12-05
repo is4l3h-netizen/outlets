@@ -18,10 +18,10 @@ describe("quote", () => {
     expect(q.shippingHalalas).toBe(2500);
     expect(q.totalHalalas).toBe(25500);
     expect(q.vatHalalas).toBe(Math.round((25500 * 1500) / 11500)); // 3326
-    expect(q.paymentMethods).toEqual(["mada", "card", "applepay", "bnpl", "cod"]);
+    expect(q.paymentMethods).toEqual(["mada", "card", "applepay", "bnpl"]); // cash on delivery is off until the store turns it on
   });
 
-  it("a cart with a digital product hides BNPL and cash on delivery, and has no shipping if all digital", async () => {
+  it("a cart with a digital product hides BNPL, and has no shipping if all digital", async () => {
     const { actor, store } = await makeStore();
     const d = await makeDigital(actor);
     const p = await makePhysical(actor);

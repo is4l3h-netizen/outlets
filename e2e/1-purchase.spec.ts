@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 
 const store = process.env.E2E_STORE ?? "http://demo.localhost:3000";
 const charity = process.env.E2E_CHARITY ?? "http://charity-demo.localhost:3000";
@@ -38,6 +40,35 @@ test("physical purchase: variant, national short address, totals with VAT and sh
   await page.getByRole("button", { name: /ادفع 274/ }).click();
   await page.getByRole("button", { name: /ادفع ببطاقة اختبار/ }).click();
   await expect(page.getByText("تم الدفع بنجاح")).toBeVisible({ timeout: 20_000 });
+});
+
+test("cash on delivery: phone code, then the order is confirmed without paying online", async ({ page }) => {
+  const outbox = path.resolve(process.env.STORAGE_DIR ?? "./.storage", "outbox");
+  await page.goto(`${store}/p/abaya`);
+  await page.getByRole("button", { name: "اشترِ الآن" }).click();
+  await page.getByLabel("رقم الجوال").fill("0557776666");
+  await page.getByLabel("المدينة").fill("الدمام");
+  await page.getByRole("radio", { name: /الدفع عند الاستلام/ }).check();
+  await expect(page.getByText("رسوم 10 ر.س")).toBeVisible();
+  const confirm = page.getByRole("button", { name: /أكّد الطلب والدفع عند الاستلام 284/ });
+  await expect(confirm).toBeDisabled();
+  const started = Date.now() - 1000;
+  await page.getByRole("button", { name: "أرسل رمز التحقق" }).click();
+  let code = "";
+  for (let i = 0; i < 40 && !code; i++) {
+    for (const f of (await readdir(outbox).catch(() => [] as string[])).filter((f) => Number(f.split("-")[0]) >= started)) {
+      const m = JSON.parse(await readFile(path.join(outbox, f), "utf8")) as { to: string; text: string };
+      if (m.to === "+966557776666" && /\d{6}/.test(m.text)) code = m.text.match(/\d{6}/)![0];
+    }
+    if (!code) await page.waitForTimeout(250);
+  }
+  await page.getByLabel("رمز التحقق").fill(code);
+  await page.getByRole("button", { name: "تحقق", exact: true }).click();
+  await expect(page.getByText("تم التحقق من رقم جوالك")).toBeVisible();
+  await noCriticalA11y(page);
+  await confirm.click();
+  await expect(page.getByText("تم تأكيد طلبك")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/نقدًا أو بالشبكة عند استلام الطلب/)).toBeVisible();
 });
 
 test("declined card: the order stays payable and can be retried", async ({ page }) => {

@@ -7,6 +7,8 @@ import { AppError } from "@/lib/errors";
 import { env } from "@/lib/env";
 import { hasShippingConnection, saveShippingConnection } from "@/modules/shipping";
 import { IntegrationsSection } from "./integrations";
+import { getCodSettings, saveCodSettings } from "@/modules/cod";
+import { formatSar } from "@/lib/money";
 import { getStoreAiSetting, PROVIDER_LABELS, providers, removeStoreAiSetting, saveStoreAiSetting, setStoreAiModel, usageThisMonth } from "@/modules/ai";
 
 const errUrl = (e: unknown, fallback: string) => `/admin/settings?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : e && typeof e === "object" && "issues" in e ? "تحقق من الحقول" : fallback)}#ai`;
@@ -55,6 +57,19 @@ async function saveShippingAction(form: FormData) {
 
 export const dynamic = "force-dynamic";
 
+async function saveCodAction(form: FormData) {
+  "use server";
+  const ctx = await requireCtx("settings.store");
+  const sar = (k: string) => Math.round(Number(String(form.get(k) ?? "0").replace(",", ".")) * 100);
+  try {
+    await saveCodSettings(ctx, { enabled: form.get("enabled") === "on", feeHalalas: sar("fee"), maxHalalas: sar("max") });
+  } catch (e) {
+    redirect(`/admin/settings?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تحقق من المبالغ: الرسوم حتى 100 ر.س والحد الأعلى بين 10 و50,000 ر.س")}#cod`);
+  }
+  revalidatePath("/admin/settings");
+  redirect("/admin/settings?saved=1#cod");
+}
+
 async function saveAction(form: FormData) {
   "use server";
   const ctx = await requireCtx("payments.keys");
@@ -77,6 +92,7 @@ async function saveAction(form: FormData) {
 
 const SECTIONS = [
   { id: "payments", label: "الدفع" },
+  { id: "cod", label: "الدفع عند الاستلام" },
   { id: "shipping", label: "الشحن" },
   { id: "integrations", label: "الرسائل والخرائط" },
   { id: "ai", label: "الذكاء الاصطناعي" },
@@ -92,6 +108,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const shippingConnected = await hasShippingConnection(ctx.storeId);
   const ai = await getStoreAiSetting(ctx.storeId);
   const aiUsage = await usageThisMonth(ctx.storeId);
+  const cod = await getCodSettings(ctx.storeId);
   return (
     <div className="grid gap-5">
       <header className="grid gap-3">
@@ -113,6 +130,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <label className="block"><span className="label">المفتاح العام</span><input name="publishableKey" className="input" required dir="ltr" placeholder="pk_test_…" /></label>
         <label className="block"><span className="label">المفتاح السري</span><input name="secretKey" type="password" className="input" required dir="ltr" placeholder="sk_test_…" /></label>
         <label className="block sm:col-span-2"><span className="label">سر الـ Webhook</span><input name="webhookSecret" type="password" className="input" required dir="ltr" /></label>
+        <button className="btn sm:col-span-2">حفظ</button>
+      </form>
+
+      <h2 id="cod" className="section-title mt-4 scroll-mt-28">الدفع عند الاستلام</h2>
+      <p className="text-sm text-stone-600">
+        {cod.enabled ? `مفعّل للطلبات حتى ${formatSar(cod.maxHalalas)}.` : "غير مفعّل."} يظهر للطلبات المادية فقط، ويتحقق العميل من جواله برمز قبل التأكيد. يُخصم المخزون فور التأكيد ويعود عند الإلغاء.
+      </p>
+      <form action={saveCodAction} className="card grid gap-3 sm:grid-cols-2">
+        <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" name="enabled" defaultChecked={cod.enabled} /> تفعيل الدفع عند الاستلام</label>
+        <label className="block"><span className="label">رسوم إضافية (ر.س)</span><input name="fee" className="input num" inputMode="decimal" defaultValue={cod.feeHalalas / 100} dir="ltr" /></label>
+        <label className="block"><span className="label">أعلى قيمة للطلب (ر.س)</span><input name="max" className="input num" inputMode="decimal" defaultValue={cod.maxHalalas / 100} dir="ltr" /></label>
         <button className="btn sm:col-span-2">حفظ</button>
       </form>
 
