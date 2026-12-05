@@ -155,12 +155,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </label>
         <label className="block"><span className="label">النموذج</span>
           <select name="model" className="input" defaultValue={ai?.model ?? "claude-opus-5-5"}>
-            {Object.values(providers).flatMap((p) => p.models ?? []).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            {Object.entries(providers).map(([id, p]) => (
+              <optgroup key={id} label={PROVIDER_LABELS[id] ?? id}>
+                {(p.models ?? []).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </optgroup>
+            ))}
           </select>
         </label>
         <label className="block sm:col-span-2"><span className="label">مفتاح API {ai && "(اتركه فارغًا لتغيير النموذج فقط)"}</span>
-          <input name="apiKey" type="password" className="input" dir="ltr" autoComplete="off" placeholder={ai ? `••••${ai.keyHint}` : "sk-ant-…"} required={!ai} />
+          <input name="apiKey" type="password" className="input" dir="ltr" autoComplete="off" placeholder={ai ? `••••${ai.keyHint}` : "sk-ant-… أو AIza…"} required={!ai} />
         </label>
+        <p className="hint sm:col-span-2">اختر نموذجًا من نفس المزود. مفتاح Anthropic من console.anthropic.com، ومفتاح Gemini من aistudio.google.com.</p>
         <button className="btn sm:col-span-2">حفظ إعدادات الذكاء الاصطناعي</button>
       </form>
       {ai && (
