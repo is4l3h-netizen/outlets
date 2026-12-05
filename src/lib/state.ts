@@ -9,6 +9,7 @@ import { stateTransition } from "@/db/schema";
 export const MACHINES = {
   order: {
     pending_payment: ["paid", "expired", "cancelled"],
+    awaiting_cod: ["paid", "cancelled"], // cash collected on delivery, or cancelled / refused at the door
     expired: ["paid"], // a late capture on an expired order whose stock could be re-committed
     paid: ["partially_refunded", "refunded"],
     partially_refunded: ["partially_refunded", "refunded"],

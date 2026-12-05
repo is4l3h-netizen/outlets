@@ -72,7 +72,7 @@ async function loadConnection(tx: Tx, provider?: string): Promise<ShippingSecret
 async function shippableOrder(tx: Tx, orderId: string) {
   const [o] = await tx.select().from(order).where(eq(order.id, orderId)).for("update");
   if (!o) throw notFound("الطلب");
-  if (o.status !== "paid" && o.status !== "partially_refunded") throw new AppError("not_paid", "لا يُشحن طلب غير مدفوع", 409);
+  if (o.status !== "paid" && o.status !== "partially_refunded" && o.status !== "awaiting_cod") throw new AppError("not_paid", "لا يُشحن طلب غير مدفوع", 409);
   if (!o.shippingAddress) throw new AppError("no_address", "الطلب بلا عنوان توصيل", 409);
   const lines = await tx
     .select({ qty: orderLine.quantity, type: orderLine.productType, weight: productVariant.weightGrams, total: orderLine.lineTotalHalalas })

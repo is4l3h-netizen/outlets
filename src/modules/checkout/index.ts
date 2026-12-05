@@ -11,7 +11,7 @@ import { randomToken, sha256 } from "@/lib/crypto";
 import { vatIncluded } from "@/lib/money";
 import { enqueue, QUEUES } from "@/lib/queue";
 import { recordTransition } from "@/lib/state";
-import { availableQty, releaseReservation, reserveStock, RESERVATION_MINUTES } from "../catalog";
+import { availableQty, commitReservation, releaseReservation, reserveStock, RESERVATION_MINUTES } from "../catalog";
 
 export const cartSchema = z
   .array(z.object({ variantId: z.string().uuid(), quantity: z.number().int().min(1).max(20) }))
@@ -40,6 +40,8 @@ export type Quote = {
   hasDigital: boolean;
   /** BNPL and cash on delivery are never offered when the cart holds a digital product. */
   paymentMethods: PaymentMethod[];
+  /** Cash on delivery for this cart: the store allows it, the cart is physical only and under the cap. */
+  cod: { available: boolean; feeHalalas: number; totalHalalas: number };
 };
 
 /** Merges duplicate lines so a variant appears once. */
@@ -80,7 +82,10 @@ export async function quoteTx(tx: Tx, storeId: string, rawCart: Cart): Promise<Q
   const shipping = requiresShipping ? s.flatShippingHalalas : 0;
   const total = subtotal + shipping;
   const methods: PaymentMethod[] = ["mada", "card", "applepay"];
-  if (!hasDigital) methods.push("bnpl", "cod");
+  const codFee = s.cod?.feeHalalas ?? 0;
+  const codAvailable = Boolean(s.cod?.enabled) && requiresShipping && !hasDigital && total + codFee <= (s.cod?.maxHalalas ?? 0);
+  if (!hasDigital) methods.push("bnpl");
+  if (codAvailable) methods.push("cod");
   return {
     lines,
     subtotalHalalas: subtotal,
@@ -90,6 +95,7 @@ export async function quoteTx(tx: Tx, storeId: string, rawCart: Cart): Promise<Q
     requiresShipping,
     hasDigital,
     paymentMethods: methods,
+    cod: { available: codAvailable, feeHalalas: codFee, totalHalalas: total + codFee },
   };
 }
 
@@ -115,6 +121,7 @@ export const checkoutSchema = z.object({
     .refine((a) => (a.lat == null) === (a.lng == null), "lat and lng go together")
     .optional(),
   consent: z.object({ analytics: z.boolean(), ads: z.boolean() }).default({ analytics: false, ads: false }),
+  paymentMethod: z.enum(["online", "cod"]).default("online"),
 });
 export type CheckoutInput = z.input<typeof checkoutSchema>;
 
@@ -143,25 +150,47 @@ export async function upsertCustomer(tx: Tx, storeId: string, c: { phone: string
   return row!;
 }
 
-export type CreatedOrder = { orderId: string; number: number; totalHalalas: number; resumeToken: string | null; existing: boolean };
+export type CreatedOrder = {
+  orderId: string;
+  number: number;
+  totalHalalas: number;
+  resumeToken: string | null;
+  existing: boolean;
+  paymentMethod: "online" | "cod";
+};
 
 /**
  * Creates the order on the first press of "Pay". The same idempotency key
  * always returns the first order. Totals include VAT and shipping before payment.
  */
-export async function createOrder(storeId: string, raw: CheckoutInput, idempotencyKey: string): Promise<CreatedOrder> {
+export async function createOrder(
+  storeId: string,
+  raw: CheckoutInput,
+  idempotencyKey: string,
+  /** Phone of the signed-in customer (verified by a one-time code); required for cash on delivery. */
+  opts: { verifiedPhone?: string } = {},
+): Promise<CreatedOrder> {
   const input = checkoutSchema.parse(raw);
+  const cod = input.paymentMethod === "cod";
   if (!idempotencyKey || idempotencyKey.length < 8) throw new AppError("idem", "مفتاح الطلب مفقود");
   try {
     return await withStore(storeId, async (tx) => {
       const [existing] = await tx.select().from(order).where(eq(order.idempotencyKey, idempotencyKey));
-      if (existing) return { orderId: existing.id, number: existing.number, totalHalalas: existing.totalHalalas, resumeToken: null, existing: true };
+      if (existing) return { orderId: existing.id, number: existing.number, totalHalalas: existing.totalHalalas, resumeToken: null, existing: true, paymentMethod: existing.paymentMethod };
 
       const q = await quoteTx(tx, storeId, input.cart);
       if (q.requiresShipping && !input.address) throw new AppError("address_required", "عنوان التوصيل مطلوب");
       if (q.hasDigital && !input.email) throw new AppError("email_required", "البريد الإلكتروني مطلوب لتسليم المنتج الرقمي");
 
       const phone = normalizePhone(input.phone);
+      if (cod) {
+        if (!q.cod.available) throw new AppError("cod_unavailable", "الدفع عند الاستلام غير متاح لهذا الطلب");
+        // A code sent to the phone proves the number is real before goods leave the store.
+        if (!opts.verifiedPhone || normalizePhone(opts.verifiedPhone) !== phone) throw new AppError("cod_verify", "تحقق من رقم جوالك أولًا لاختيار الدفع عند الاستلام");
+      }
+      const codFee = cod ? q.cod.feeHalalas : 0;
+      const total = q.totalHalalas + codFee;
+      const [st] = await tx.select({ vatRateBp: store.vatRateBp }).from(store).where(eq(store.id, storeId));
       const cust = await upsertCustomer(tx, storeId, { phone, email: input.email, name: input.name });
       const number = await nextOrderNumber(tx, storeId);
       const resumeToken = randomToken();
@@ -176,8 +205,11 @@ export async function createOrder(storeId: string, raw: CheckoutInput, idempoten
           kind: "purchase",
           subtotalHalalas: q.subtotalHalalas,
           shippingHalalas: q.shippingHalalas,
-          vatHalalas: q.vatHalalas,
-          totalHalalas: q.totalHalalas,
+          vatHalalas: cod ? vatIncluded(total, st!.vatRateBp) : q.vatHalalas,
+          totalHalalas: total,
+          paymentMethod: cod ? "cod" : "online",
+          codFeeHalalas: codFee,
+          status: cod ? "awaiting_cod" : "pending_payment",
           customerId: cust.id,
           contactPhone: phone,
           contactEmail: input.email,
@@ -208,16 +240,22 @@ export async function createOrder(storeId: string, raw: CheckoutInput, idempoten
       for (const l of [...q.lines].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
         await reserveStock(tx, storeId, l.variantId, l.quantity, o!.id, expiresAt);
       }
+      if (cod) {
+        // Confirmed now: stock is taken for good and the store prepares the shipment.
+        await commitReservation(tx, o!.id);
+        await recordTransition(tx, { storeId, machine: "order", entityId: o!.id, from: null, to: "awaiting_cod", reason: "cod_confirmed", source: "checkout" });
+        return { orderId: o!.id, number, totalHalalas: total, resumeToken: null, existing: false, paymentMethod: "cod" as const };
+      }
       await recordTransition(tx, { storeId, machine: "order", entityId: o!.id, from: null, to: "pending_payment", reason: "created", source: "checkout" });
       await enqueue(tx, QUEUES.expireReservation, { storeId, orderId: o!.id }, { startAfter: expiresAt, singletonKey: `expire:${o!.id}` });
-      return { orderId: o!.id, number, totalHalalas: q.totalHalalas, resumeToken, existing: false };
+      return { orderId: o!.id, number, totalHalalas: q.totalHalalas, resumeToken, existing: false, paymentMethod: "online" as const };
     });
   } catch (e) {
     // Two concurrent requests with the same key: the loser returns the winner's order.
     if (isUniqueViolation(e, "order_store_idem")) {
       return withStore(storeId, async (tx) => {
         const [o] = await tx.select().from(order).where(eq(order.idempotencyKey, idempotencyKey));
-        return { orderId: o!.id, number: o!.number, totalHalalas: o!.totalHalalas, resumeToken: null, existing: true };
+        return { orderId: o!.id, number: o!.number, totalHalalas: o!.totalHalalas, resumeToken: null, existing: true, paymentMethod: o!.paymentMethod };
       });
     }
     throw e;

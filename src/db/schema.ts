@@ -50,8 +50,12 @@ export const store = pgTable("store", {
   refundLimitHalalas: integer("refund_limit_halalas").notNull().default(50000),
   /** Search and answer-engine settings for the whole store. */
   seo: jsonb("seo").$type<StoreSeo>().notNull().default({}),
+  /** Cash on delivery: off by default; extra fee and a cap on the order total. */
+  cod: jsonb("cod").$type<CodSettings>().notNull().default({ enabled: false, feeHalalas: 0, maxHalalas: 200000 }),
   createdAt: createdAt(),
 });
+
+export type CodSettings = { enabled: boolean; feeHalalas: number; maxHalalas: number };
 
 export type StoreSeo = {
   /** Home page title and description (fall back to the store name). */
@@ -304,7 +308,10 @@ export const orderStatus = pgEnum("order_status", [
   "cancelled",
   "partially_refunded",
   "refunded",
+  /** Cash on delivery: confirmed and stock taken; paid when the money is collected. */
+  "awaiting_cod",
 ]);
+export const orderPaymentMethod = pgEnum("order_payment_method", ["online", "cod"]);
 export const fulfillmentStatus = pgEnum("fulfillment_status", [
   "unfulfilled",
   "label_created",
@@ -346,6 +353,9 @@ export const order = pgTable(
     /** VAT contained in the total (prices are VAT-inclusive). */
     vatHalalas: integer("vat_halalas").notNull(),
     totalHalalas: integer("total_halalas").notNull(),
+    paymentMethod: orderPaymentMethod("payment_method").notNull().default("online"),
+    /** Cash-on-delivery fee, part of the total. */
+    codFeeHalalas: integer("cod_fee_halalas").notNull().default(0),
     refundedHalalas: integer("refunded_halalas").notNull().default(0),
     customerId: uuid("customer_id").references(() => customer.id),
     contactPhone: text("contact_phone"),
@@ -364,7 +374,7 @@ export const order = pgTable(
     uniqueIndex("order_store_number").on(t.storeId, t.number),
     uniqueIndex("order_store_idem").on(t.storeId, t.idempotencyKey),
     index("order_pending_expiry").on(t.status, t.reservationExpiresAt),
-    check("order_total_consistent", sql`${t.totalHalalas} = ${t.subtotalHalalas} + ${t.shippingHalalas}`),
+    check("order_total_consistent", sql`${t.totalHalalas} = ${t.subtotalHalalas} + ${t.shippingHalalas} + ${t.codFeeHalalas}`),
   ],
 );
 

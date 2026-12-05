@@ -19,6 +19,7 @@ const STATUS: Record<string, string> = {
   cancelled: "ملغي",
   partially_refunded: "مسترد جزئياً",
   refunded: "مسترد",
+  awaiting_cod: "الدفع عند الاستلام",
 };
 
 async function requestCode(host: string, form: FormData) {

@@ -5,6 +5,7 @@ export const STATUS_AR: Record<string, string> = {
   cancelled: "ملغى",
   partially_refunded: "مسترد جزئيًا",
   refunded: "مسترد",
+  awaiting_cod: "دفع عند الاستلام",
 };
 
 export const CAMPAIGN_STATUS_AR: Record<string, string> = {

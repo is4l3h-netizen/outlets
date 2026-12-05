@@ -4,7 +4,9 @@ import { storeForHost } from "@/app/_lib/storefront";
 import { quote, type Cart } from "@/modules/checkout";
 import { AppError } from "@/lib/errors";
 import { formatSar } from "@/lib/money";
-import { placeOrder } from "./actions";
+import { cookies } from "next/headers";
+import { placeOrder, sendCheckoutCode, verifyCheckoutCode } from "./actions";
+import { customerFromSession, SESSION_COOKIE } from "@/modules/otp";
 import { CheckoutForm } from "./form";
 import { shortAddressLookupEnabled } from "@/modules/geo";
 
@@ -34,6 +36,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
     );
   }
   const unavailable = q.lines.find((l) => l.available < l.quantity);
+  const me = q.cod.available ? await customerFromSession(store.id, (await cookies()).get(SESSION_COOKIE)?.value) : null;
   return (
     <div className="mx-auto w-full max-w-2xl grid gap-5">
       <h1 className="text-xl font-bold">إتمام الشراء</h1>
@@ -65,6 +68,17 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
           requiresShipping={q.requiresShipping}
           hasDigital={q.hasDigital}
           shortLookup={await shortAddressLookupEnabled(store.id)}
+          cod={
+            q.cod.available
+              ? {
+                  feeLabel: q.cod.feeHalalas > 0 ? `رسوم ${formatSar(q.cod.feeHalalas)}` : "بدون رسوم إضافية",
+                  payLabel: `أكّد الطلب والدفع عند الاستلام ${formatSar(q.cod.totalHalalas)}`,
+                }
+              : null
+          }
+          verifiedPhone={me?.phone ?? undefined}
+          sendCode={sendCheckoutCode.bind(null, host)}
+          verifyCode={verifyCheckoutCode.bind(null, host)}
           payLabel={q.hasDigital && !q.requiresShipping ? `ادفع واستلم الآن ${formatSar(q.totalHalalas)}` : `ادفع ${formatSar(q.totalHalalas)}`}
         />
       )}

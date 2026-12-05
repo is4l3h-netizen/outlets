@@ -88,6 +88,13 @@ export default async function OrderPage({ params, searchParams }: Props) {
         {order.status === "paid" && (
           <p className="text-lg font-semibold text-teal-800">{order.kind === "donation" ? "تقبّل الله تبرعك" : "تم الدفع بنجاح"} ✓</p>
         )}
+        {order.status === "awaiting_cod" && (
+          <>
+            <p className="text-lg font-semibold text-teal-800">تم تأكيد طلبك ✓</p>
+            <p className="text-sm text-stone-600">ادفع {formatSar(order.totalHalalas)} نقدًا أو بالشبكة عند استلام الطلب.</p>
+          </>
+        )}
+        {order.status === "cancelled" && order.paymentMethod === "cod" && <p className="text-lg font-semibold">أُلغي الطلب</p>}
         {order.status === "expired" && <p className="text-lg font-semibold">انتهت مدة حجز الطلب دون إتمام الدفع</p>}
         {(order.status === "refunded" || order.status === "partially_refunded") && <p className="text-lg font-semibold">تم استرداد {formatSar(order.refundedHalalas)}</p>}
         <p className="mt-2 text-sm text-stone-600">رقم الطلب {order.number} · {formatSar(order.totalHalalas)}</p>

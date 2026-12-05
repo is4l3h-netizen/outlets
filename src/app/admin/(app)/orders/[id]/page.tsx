@@ -10,6 +10,7 @@ import { formatSar, sarToHalalas } from "@/lib/money";
 import { mapsLink } from "@/modules/geo";
 import { createManualShipment, createShipment, listShipments, shippingRates } from "@/modules/shipping";
 import { STATUS_AR } from "../../../_lib/labels";
+import { cancelCodOrder, markCodCollected } from "@/modules/cod";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,30 @@ async function refundAction(orderId: string, form: FormData) {
     });
   } catch (e) {
     redirect(`/admin/orders/${orderId}?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر الاسترداد")}`);
+  }
+  revalidatePath(`/admin/orders/${orderId}`);
+  redirect(`/admin/orders/${orderId}`);
+}
+
+async function codCollectedAction(orderId: string) {
+  "use server";
+  const ctx = await requireCtx("orders.fulfill");
+  try {
+    await markCodCollected(ctx, orderId);
+  } catch (e) {
+    redirect(`/admin/orders/${orderId}?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر تسجيل التحصيل")}`);
+  }
+  revalidatePath(`/admin/orders/${orderId}`);
+  redirect(`/admin/orders/${orderId}`);
+}
+
+async function codCancelAction(orderId: string, form: FormData) {
+  "use server";
+  const ctx = await requireCtx("orders.fulfill");
+  try {
+    await cancelCodOrder(ctx, orderId, String(form.get("reason") ?? "").trim() || "cancelled_by_store");
+  } catch (e) {
+    redirect(`/admin/orders/${orderId}?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر إلغاء الطلب")}`);
   }
   revalidatePath(`/admin/orders/${orderId}`);
   redirect(`/admin/orders/${orderId}`);
@@ -60,7 +85,7 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const shipments = await listShipments(ctx.storeId, o.id);
   const canShip =
     can(ctx.role, "orders.fulfill") &&
-    ["paid", "partially_refunded"].includes(o.status) &&
+    ["paid", "partially_refunded", "awaiting_cod"].includes(o.status) &&
     d.lines.some((l) => l.productType === "physical") &&
     !shipments.some((x) => x.status !== "cancelled" && x.status !== "returned");
   const rates = canShip ? await shippingRates(ctx, o.id).catch(() => ({ provider: null, rates: [] })) : { provider: null, rates: [] };
@@ -83,11 +108,26 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
           <h2 className="mb-2 font-semibold">المبالغ</h2>
           {d.lines.map((l) => <p key={l.id}>{l.title.ar} × {l.quantity}: {formatSar(l.lineTotalHalalas)}</p>)}
           <p>التوصيل: {formatSar(o.shippingHalalas)}</p>
+          {o.codFeeHalalas > 0 && <p>رسوم الدفع عند الاستلام: {formatSar(o.codFeeHalalas)}</p>}
+          <p>طريقة الدفع: {o.paymentMethod === "cod" ? "الدفع عند الاستلام" : "دفع إلكتروني"}</p>
           <p>الضريبة المضمّنة: {formatSar(o.vatHalalas)}</p>
           <p className="font-bold">الإجمالي: {formatSar(o.totalHalalas)}</p>
           {o.refundedHalalas > 0 && <p>المسترد: {formatSar(o.refundedHalalas)}</p>}
         </section>
       </div>
+      {o.status === "awaiting_cod" && can(ctx.role, "orders.fulfill") && (
+        <section className="card grid gap-3 text-sm">
+          <h2 className="font-semibold">الدفع عند الاستلام</h2>
+          <p className="text-stone-600">المبلغ المطلوب تحصيله من العميل: <span className="price">{formatSar(o.totalHalalas)}</span>. سجّل التحصيل بعد استلام المبلغ من شركة الشحن أو المندوب.</p>
+          <form action={codCollectedAction.bind(null, o.id)}>
+            <button className="btn">تم استلام المبلغ</button>
+          </form>
+          <form action={codCancelAction.bind(null, o.id)} className="flex flex-wrap items-end gap-2 border-t border-stone-200 pt-3">
+            <label className="block grow"><span className="label">سبب الإلغاء (رفض الاستلام مثلًا)</span><input name="reason" className="input" maxLength={200} /></label>
+            <button className="btn-secondary">إلغاء الطلب وإرجاع المخزون</button>
+          </form>
+        </section>
+      )}
       {shipments.length > 0 && (
         <section className="card text-sm">
           <h2 className="mb-2 font-semibold">الشحن</h2>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { CheckoutState } from "./actions";
+import type { CheckoutState, CodeState } from "./actions";
 import type { GeoAddress } from "@/modules/geo";
 import { AddressMap } from "./address-map";
 
@@ -15,11 +15,41 @@ type Props = {
   payLabel: string;
   /** Short address → map point lookup is available (Google key set). */
   shortLookup?: boolean;
+  /** Cash on delivery offer for this cart, or null when not available. */
+  cod?: { feeLabel: string; payLabel: string } | null;
+  /** Phone already verified in this store (customer session). */
+  verifiedPhone?: string;
+  sendCode?: (phone: string) => Promise<CodeState>;
+  verifyCode?: (phone: string, code: string) => Promise<CodeState>;
 };
 
-export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigital, payLabel, shortLookup }: Props) {
+const last9 = (p: string) => p.replace(/\D/g, "").slice(-9);
+
+export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigital, payLabel, shortLookup, cod, verifiedPhone, sendCode, verifyCode }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   const v = state.values ?? {};
+  const [phone, setPhone] = useState(v.phone ?? "");
+  const [method, setMethod] = useState<"online" | "cod">(v.paymentMethod === "cod" && cod ? "cod" : "online");
+  const [verified, setVerified] = useState(verifiedPhone ?? "");
+  const [otp, setOtp] = useState<{ step: "idle" | "sending" | "sent" | "checking"; code: string; msg?: string; err?: string }>({ step: "idle", code: "" });
+  const isCod = method === "cod" && !!cod;
+  const phoneOk = /^\d{9}$/.test(last9(phone));
+  const phoneVerified = phoneOk && !!verified && last9(verified) === last9(phone);
+  async function requestCode() {
+    if (!sendCode) return;
+    setOtp({ step: "sending", code: "" });
+    const r = await sendCode(phone);
+    setOtp(r.error ? { step: "idle", code: "", err: r.error } : { step: "sent", code: "", msg: r.sent === "sms" ? "أرسلنا الرمز برسالة نصية." : "أرسلنا الرمز عبر واتساب." });
+  }
+  async function checkCode() {
+    if (!verifyCode) return;
+    setOtp((o) => ({ ...o, step: "checking", err: undefined }));
+    const r = await verifyCode(phone, otp.code);
+    if (r.ok) {
+      setVerified(phone);
+      setOtp({ step: "idle", code: "" });
+    } else setOtp((o) => ({ ...o, step: "sent", err: r.error }));
+  }
   const [addr, setAddr] = useState<AddressFields>({
     shortAddress: v.shortAddress ?? "",
     city: v.city ?? "",
@@ -75,7 +105,7 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
         <h2 className="font-semibold">1. بيانات التواصل</h2>
         <div>
           <label className="label" htmlFor="phone">رقم الجوال</label>
-          <input className="input" id="phone" name="phone" inputMode="tel" autoComplete="tel" placeholder="05XXXXXXXX" required defaultValue={v.phone} dir="ltr" />
+          <input className="input" id="phone" name="phone" inputMode="tel" autoComplete="tel" placeholder="05XXXXXXXX" required value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" />
         </div>
         <div>
           <label className="label" htmlFor="name">الاسم</label>
@@ -128,6 +158,43 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
           </div>
         </section>
       )}
+      <input type="hidden" name="paymentMethod" value={isCod ? "cod" : "online"} />
+      {cod && (
+        <section className="card grid gap-3">
+          <h2 className="font-semibold">{requiresShipping ? "3" : "2"}. طريقة الدفع</h2>
+          <label className="flex items-center gap-2 rounded-lg border border-stone-200 p-3 has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50">
+            <input type="radio" name="pm" checked={!isCod} onChange={() => setMethod("online")} />
+            <span>الدفع الإلكتروني <span className="hint">مدى، البطاقات، Apple Pay</span></span>
+          </label>
+          <label className="flex items-center gap-2 rounded-lg border border-stone-200 p-3 has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50">
+            <input type="radio" name="pm" checked={isCod} onChange={() => setMethod("cod")} />
+            <span>الدفع عند الاستلام <span className="hint">{cod.feeLabel}</span></span>
+          </label>
+          {isCod && !phoneVerified && (
+            <div className="grid gap-2 rounded-lg bg-stone-50 p-3">
+              <p className="text-sm">لتأكيد الطلب بالدفع عند الاستلام نتحقق من رقم جوالك برمز لمرة واحدة.</p>
+              {otp.step === "idle" || otp.step === "sending" ? (
+                <button type="button" className="btn-secondary justify-self-start" onClick={requestCode} disabled={!phoneOk || otp.step === "sending"}>
+                  {otp.step === "sending" ? "نرسل…" : "أرسل رمز التحقق"}
+                </button>
+              ) : (
+                <div className="grid gap-2">
+                  {otp.msg && <p className="hint" role="status">{otp.msg}</p>}
+                  <div className="flex gap-2">
+                    <input className="input num w-32" aria-label="رمز التحقق" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp.code} onChange={(e) => setOtp((o) => ({ ...o, code: e.target.value.replace(/\D/g, "") }))} dir="ltr" />
+                    <button type="button" className="btn-secondary" onClick={checkCode} disabled={otp.code.length < 4 || otp.step === "checking"}>
+                      {otp.step === "checking" ? "نتحقق…" : "تحقق"}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {!phoneOk && <p className="hint">اكتب رقم جوالك أولًا.</p>}
+              {otp.err && <p role="alert" className="alert-error">{otp.err}</p>}
+            </div>
+          )}
+          {isCod && phoneVerified && <p className="alert-ok">تم التحقق من رقم جوالك ✓</p>}
+        </section>
+      )}
       <label className="flex items-start gap-2 text-sm text-stone-600">
         <input type="checkbox" name="consent" className="mt-1" defaultChecked={v.consent === "on"} />
         أوافق على استخدام ملفات القياس لتحسين الإعلانات (اختياري)
@@ -137,10 +204,10 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
           {state.error}
         </p>
       )}
-      <button className="btn w-full text-lg" disabled={pending}>
-        {pending ? "جارٍ التحويل للدفع…" : payLabel}
+      <button className="btn w-full text-lg" disabled={pending || (isCod && !phoneVerified)}>
+        {pending ? (isCod ? "نؤكد طلبك…" : "جارٍ التحويل للدفع…") : isCod ? cod.payLabel : payLabel}
       </button>
-      <p className="text-center text-xs text-stone-500">الدفع عبر صفحة مزود الدفع الآمنة: مدى، البطاقات، Apple Pay</p>
+      <p className="text-center text-xs text-stone-500">{isCod ? "تدفع نقدًا أو بالشبكة عند استلام الطلب" : "الدفع عبر صفحة مزود الدفع الآمنة: مدى، البطاقات، Apple Pay"}</p>
     </form>
   );
 }
