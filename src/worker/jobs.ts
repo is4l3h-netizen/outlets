@@ -8,6 +8,7 @@ import { sweepCampaigns, issueReceipt } from "@/modules/donations";
 import { deliverDigital } from "@/modules/fulfillment";
 import { deliverMessage } from "@/modules/messaging";
 import { resolveAttempt } from "@/modules/payments";
+import { pollShipments } from "@/modules/shipping";
 
 export const handlers = {
   "expire-reservation": async (d: { storeId: string; orderId: string }) => expireOrder(d.storeId, d.orderId),
@@ -25,6 +26,7 @@ export const handlers = {
       .limit(500);
     for (const o of due) await expireOrder(o.storeId, o.id);
     const campaigns = await sweepCampaigns();
-    return { expired: due.length, campaigns: campaigns.length };
+    const shipments = await pollShipments();
+    return { expired: due.length, campaigns: campaigns.length, shipments };
   },
 } as const;

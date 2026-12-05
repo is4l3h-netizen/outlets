@@ -566,3 +566,50 @@ export const sandboxPayment = pgTable("sandbox_payment", {
   successUrl: text("success_url"),
   createdAt: createdAt(),
 });
+
+// ───────────────────────────── shipping ─────────────────────────────
+
+export type PickupAddress = { name: string; phone: string; city: string; district?: string; details?: string; shortAddress?: string; lat?: number; lng?: number };
+
+export const shippingConnection = pgTable(
+  "shipping_connection",
+  {
+    id: id(),
+    storeId: storeId(),
+    provider: text("provider").notNull(), // torod | sandbox
+    mode: paymentMode("mode").notNull().default("test"),
+    clientIdEnc: text("client_id_enc"),
+    clientSecretEnc: text("client_secret_enc"),
+    webhookSecretEnc: text("webhook_secret_enc"),
+    /** The provider's id for this store's pickup warehouse. */
+    warehouseRef: text("warehouse_ref"),
+    pickup: jsonb("pickup").$type<PickupAddress>().notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("shipping_connection_store_provider").on(t.storeId, t.provider)],
+);
+
+export const shipmentStatus = pgEnum("shipment_status", ["label_created", "in_transit", "delivered", "returned", "cancelled"]);
+
+export const shipment = pgTable(
+  "shipment",
+  {
+    id: id(),
+    storeId: storeId(),
+    orderId: uuid("order_id").notNull().references(() => order.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    carrier: text("carrier").notNull(),
+    providerRef: text("provider_ref"),
+    trackingNumber: text("tracking_number").notNull(),
+    labelUrl: text("label_url"),
+    status: shipmentStatus("status").notNull().default("label_created"),
+    costHalalas: integer("cost_halalas").notNull(),
+    lastEventAt: timestamp("last_event_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("shipment_provider_tracking").on(t.provider, t.trackingNumber),
+    index("shipment_open").on(t.status),
+  ],
+);

@@ -9,6 +9,7 @@ import { addMember, createAccount } from "../src/modules/auth";
 import { saveConnection } from "../src/modules/payments";
 import { addProductImage, attachDigitalFile, createProduct, setProductStatus, processImage } from "../src/modules/catalog";
 import { createCampaign } from "../src/modules/donations";
+import { saveShippingConnection } from "../src/modules/shipping";
 import { storeBaseUrl } from "../src/modules/fulfillment";
 import { closeDb } from "../src/db/client";
 import { stopBoss } from "../src/lib/queue";
@@ -28,6 +29,7 @@ async function main() {
     );
   }
   const actor = { storeId: shop.id, accountId: owner.id, role: "owner" as const };
+  await saveShippingConnection(actor, { provider: "sandbox", mode: "test", webhookSecret: "ship_whsec_demo", pickup: { name: "مستودع المتجر التجريبي", phone: "0550000000", city: "الرياض", district: "العليا" } });
   const abaya = await createProduct(actor, {
     type: "physical",
     slug: "abaya",

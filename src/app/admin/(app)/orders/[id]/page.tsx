@@ -8,6 +8,7 @@ import { can } from "@/modules/auth/permissions";
 import { AppError } from "@/lib/errors";
 import { formatSar, sarToHalalas } from "@/lib/money";
 import { mapsLink } from "@/modules/geo";
+import { createManualShipment, createShipment, listShipments, shippingRates } from "@/modules/shipping";
 import { STATUS_AR } from "../../../_lib/labels";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,27 @@ async function refundAction(orderId: string, form: FormData) {
   redirect(`/admin/orders/${orderId}`);
 }
 
+const SHIP_AR: Record<string, string> = { label_created: "أُنشئت البوليصة", in_transit: "في الطريق", delivered: "تم التسليم", returned: "مرتجع", cancelled: "ملغاة" };
+
+async function shipAction(orderId: string, form: FormData) {
+  "use server";
+  const ctx = await requireCtx("orders.fulfill");
+  try {
+    const rateId = String(form.get("rateId") ?? "");
+    if (rateId) await createShipment(ctx, orderId, rateId);
+    else
+      await createManualShipment(ctx, orderId, {
+        carrier: String(form.get("carrier") ?? ""),
+        trackingNumber: String(form.get("trackingNumber") ?? ""),
+        costHalalas: form.get("cost") ? sarToHalalas(Number(form.get("cost"))) : undefined,
+      });
+  } catch (e) {
+    redirect(`/admin/orders/${orderId}?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر إنشاء الشحنة")}`);
+  }
+  revalidatePath(`/admin/orders/${orderId}`);
+  redirect(`/admin/orders/${orderId}`);
+}
+
 export default async function OrderDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const ctx = await requireCtx("orders.read");
   const { id } = await params;
@@ -35,6 +57,13 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const d = await orderDetail(ctx, id);
   const o = d.order;
   const refundable = o.totalHalalas - o.refundedHalalas;
+  const shipments = await listShipments(ctx.storeId, o.id);
+  const canShip =
+    can(ctx.role, "orders.fulfill") &&
+    ["paid", "partially_refunded"].includes(o.status) &&
+    d.lines.some((l) => l.productType === "physical") &&
+    !shipments.some((x) => x.status !== "cancelled" && x.status !== "returned");
+  const rates = canShip ? await shippingRates(ctx, o.id).catch(() => ({ provider: null, rates: [] })) : { provider: null, rates: [] };
   return (
     <div className="grid gap-5">
       <h1 className="text-2xl font-bold">طلب رقم {o.number} <span className="badge align-middle">{STATUS_AR[o.status]}</span></h1>
@@ -59,6 +88,40 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
           {o.refundedHalalas > 0 && <p>المسترد: {formatSar(o.refundedHalalas)}</p>}
         </section>
       </div>
+      {shipments.length > 0 && (
+        <section className="card text-sm">
+          <h2 className="mb-2 font-semibold">الشحن</h2>
+          {shipments.map((x) => (
+            <p key={x.id}>
+              {x.carrier} · رقم التتبع <span dir="ltr">{x.trackingNumber}</span> · {SHIP_AR[x.status]} {x.costHalalas > 0 && `· ${formatSar(x.costHalalas)}`}
+              {x.labelUrl && <> · <a className="underline" href={x.labelUrl} target="_blank" rel="noreferrer">البوليصة</a></>}
+            </p>
+          ))}
+        </section>
+      )}
+      {canShip && (
+        <section className="card grid gap-4 text-sm">
+          <h2 className="font-semibold">شحن الطلب</h2>
+          {rates.rates.length > 0 && (
+            <form action={shipAction.bind(null, o.id)} className="grid gap-2">
+              {rates.rates.map((r, i) => (
+                <label key={r.rateId} className="flex items-center gap-2">
+                  <input type="radio" name="rateId" value={r.rateId} defaultChecked={i === 0} />
+                  {r.carrier} · {formatSar(r.priceHalalas)} · {r.etaDays} أيام
+                </label>
+              ))}
+              <button className="btn">إنشاء البوليصة</button>
+            </form>
+          )}
+          <form action={shipAction.bind(null, o.id)} className="grid gap-2 sm:grid-cols-4">
+            <p className="text-stone-600 sm:col-span-4">{rates.provider ? "أو سجّل شحنًا يدويًا:" : "لم يُربط مزود شحن بعد. سجّل الشحن يدويًا:"}</p>
+            <input name="carrier" className="input" placeholder="شركة الشحن" required />
+            <input name="trackingNumber" className="input" placeholder="رقم التتبع" required dir="ltr" />
+            <input name="cost" className="input" placeholder="التكلفة (ر.س)" inputMode="decimal" />
+            <button className="btn-secondary">تسجيل الشحن</button>
+          </form>
+        </section>
+      )}
       <section className="card text-sm">
         <h2 className="mb-2 font-semibold">محاولات الدفع</h2>
         {d.attempts.map((a) => (
