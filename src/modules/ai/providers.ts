@@ -1,0 +1,94 @@
+/**
+ * AI providers behind one interface, so a task can move between models or
+ * vendors by changing a row in ai_task_config. Anthropic (Claude) is the first
+ * live provider; "fake" returns canned output for development and tests.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import type { z } from "zod";
+
+export type ImageInput = { mediaType: "image/jpeg" | "image/png" | "image/webp"; base64: string };
+
+export type GenerateRequest<S extends z.ZodType> = {
+  model: string;
+  effort: "low" | "medium" | "high" | "xhigh" | "max";
+  maxTokens: number;
+  system: string;
+  prompt: string;
+  images: ImageInput[];
+  schema: S;
+};
+
+export type GenerateResult<T> =
+  | { status: "ok"; output: T; model: string; inputTokens: number; outputTokens: number }
+  | { status: "refused" | "invalid"; model: string; inputTokens: number; outputTokens: number; error: string };
+
+export interface AiProvider {
+  name: string;
+  generate<S extends z.ZodType>(req: GenerateRequest<S>): Promise<GenerateResult<z.infer<S>>>;
+}
+
+/** USD per million tokens [input, output] for cost estimates in the call log. */
+export const PRICES: Record<string, [number, number]> = {
+  "claude-opus-5-5": [4, 20],
+  "claude-sonnet-5-5": [2, 10],
+  "claude-haiku-5-5": [0.1, 0.5],
+  "claude-opus-4-8": [5, 25],
+  fake: [0, 0],
+};
+
+export function costMicroUsd(model: string, inputTokens: number, outputTokens: number) {
+  const [i, o] = PRICES[model] ?? [0, 0];
+  return Math.round(inputTokens * i + outputTokens * o); // tokens × $/M = µ$
+}
+
+let client: Anthropic | undefined;
+
+export const anthropicProvider: AiProvider = {
+  name: "anthropic",
+  async generate(req) {
+    client ??= new Anthropic({ timeout: 90_000 });
+    const res = await client.beta.messages.parse({
+      model: req.model,
+      max_tokens: req.maxTokens,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: req.effort, format: betaZodOutputFormat(req.schema) },
+      system: req.system,
+      messages: [
+        {
+          role: "user",
+          content: [
+            ...req.images.map((img) => ({ type: "image" as const, source: { type: "base64" as const, media_type: img.mediaType, data: img.base64 } })),
+            { type: "text" as const, text: req.prompt },
+          ],
+        },
+      ],
+    });
+    const base = { model: res.model, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+    if (res.stop_reason === "refusal") return { ...base, status: "refused", error: res.stop_details?.category ?? "refusal" };
+    if (res.stop_reason === "max_tokens" || !res.parsed_output) return { ...base, status: "invalid", error: `no parsed output (${res.stop_reason})` };
+    return { ...base, status: "ok", output: res.parsed_output };
+  },
+};
+
+/** Deterministic stand-in: fills the schema from the hints so the whole flow runs without a key. */
+export const fakeProvider: AiProvider = {
+  name: "fake",
+  async generate(req) {
+    const hint = req.prompt.match(/الاسم المقترح من التاجر: (.+)/)?.[1]?.trim() || "منتج";
+    const output = {
+      titleAr: hint,
+      titleEn: "Product",
+      slug: `draft-${Math.random().toString(36).slice(2, 8)}`,
+      descriptionAr: `${hint} مصنوع بعناية ليناسب استخدامك اليومي. (مسودة تجريبية: فعّل مزود الذكاء الاصطناعي للحصول على وصف حقيقي من الصورة.)`,
+      highlights: ["خامة مريحة", "تصميم أنيق", "مناسب للمناسبات"],
+      imageAltAr: `صورة ${hint}`,
+      seoTitleAr: hint,
+      seoDescriptionAr: `اشترِ ${hint} أونلاين مع توصيل داخل السعودية.`,
+    };
+    const parsed = req.schema.safeParse(output);
+    if (!parsed.success) return { status: "invalid", model: "fake", inputTokens: 0, outputTokens: 0, error: parsed.error.message };
+    return { status: "ok", output: parsed.data, model: "fake", inputTokens: 0, outputTokens: 0 };
+  },
+};

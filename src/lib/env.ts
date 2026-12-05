@@ -27,6 +27,10 @@ const schema = z.object({
   SMS_SENDER: z.string().optional(),
   /** Seconds to wait for a WhatsApp "delivered" status before sending the SMS fallback. */
   OTP_FALLBACK_SECONDS: z.coerce.number().default(20),
+  /** "fake" returns canned drafts (dev/tests); "live" calls the provider set per task in ai_task_config. */
+  AI_DRIVER: z.enum(["fake", "live"]).default("fake"),
+  /** AI drafts per store per calendar month. */
+  AI_MONTHLY_LIMIT: z.coerce.number().int().default(200),
   NODE_ENV: z.string().default("development"),
 });
 

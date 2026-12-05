@@ -1,0 +1,194 @@
+/**
+ * AI content. One entry point, generate(task, input, actor), that looks up the
+ * task's provider/model in ai_task_config, enforces the store's monthly quota,
+ * calls the provider and writes ai_call_log (tokens, cost, outcome, output).
+ * Output is always a draft that a person reviews before it is saved.
+ *
+ * First task: product_copy — Arabic title, description, highlights, image alt
+ * text and SEO fields from a product photo plus the merchant's notes.
+ */
+import { and, eq, gte, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { platformDb, withStore } from "@/db/client";
+import { aiCallLog, aiTaskConfig } from "@/db/schema";
+import { env } from "@/lib/env";
+import { AppError } from "@/lib/errors";
+import { assertPermission } from "../auth";
+import type { Actor } from "../catalog";
+import { storage, storeKey, assertKeyInStore } from "../storage";
+import { anthropicProvider, costMicroUsd, fakeProvider, type AiProvider, type ImageInput } from "./providers";
+
+export { PRICES, costMicroUsd, type AiProvider } from "./providers";
+
+export const productCopySchema = z.object({
+  titleAr: z.string().describe("اسم المنتج بالعربية، قصير وواضح، بلا مبالغة"),
+  titleEn: z.string().describe("Short English product name"),
+  slug: z.string().describe("URL slug: lowercase English letters, digits and hyphens"),
+  descriptionAr: z.string().describe("وصف عربي من فقرتين قصيرتين"),
+  highlights: z.array(z.string()).describe("3 إلى 5 مزايا قصيرة"),
+  imageAltAr: z.string().describe("نص بديل للصورة يصف ما يظهر فيها"),
+  seoTitleAr: z.string().describe("عنوان لمحركات البحث، 60 حرفاً أو أقل"),
+  seoDescriptionAr: z.string().describe("وصف لمحركات البحث، 155 حرفاً أو أقل"),
+});
+export type ProductCopy = z.infer<typeof productCopySchema>;
+
+const PRODUCT_COPY_SYSTEM = `أنت كاتب محتوى لمتاجر إلكترونية سعودية. تكتب بالعربية الفصحى البسيطة القريبة من لغة السوق السعودي، بنبرة ودودة وواضحة.
+قواعد:
+- صف فقط ما يظهر في الصورة أو ما ذكره التاجر. لا تخترع مقاسات أو خامات أو نسباً أو شهادات أو أسعاراً أو ادعاءات صحية.
+- إن لم تتأكد من الخامة أو اللون فاستخدم وصفاً عاماً بدلاً من التخمين.
+- لا تذكر المنافسين ولا تستخدم صيغ التفضيل المطلق (الأفضل، رقم 1).
+- slug بالإنجليزية بحروف صغيرة وشرطات فقط.`;
+
+const providers: Record<string, AiProvider> = { anthropic: anthropicProvider };
+let override: AiProvider | undefined;
+/** Test hook: route every task to this provider. */
+export const setAiProvider = (p: AiProvider | undefined) => (override = p);
+
+async function taskConfig(task: string) {
+  const [row] = await platformDb().select().from(aiTaskConfig).where(eq(aiTaskConfig.task, task));
+  return row ?? { task, provider: "anthropic", model: "claude-opus-5-5", effort: "medium", maxTokens: 4000, enabled: true };
+}
+
+function monthStart(now: Date) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+export async function usageThisMonth(storeId: string, now = new Date()) {
+  const [r] = await withStore(storeId, (tx) =>
+    tx
+      .select({ calls: sql<number>`count(*)::int`, cost: sql<number>`coalesce(sum(${aiCallLog.costMicroUsd}),0)::int` })
+      .from(aiCallLog)
+      .where(and(gte(aiCallLog.createdAt, monthStart(now)))),
+  );
+  return { calls: r?.calls ?? 0, costMicroUsd: r?.cost ?? 0, limit: env().AI_MONTHLY_LIMIT };
+}
+
+/** Normalises an uploaded photo for the model: rotated, ≤1568px, JPEG. */
+async function prepareImage(data: Buffer): Promise<Buffer> {
+  const sharp = (await import("sharp")).default;
+  return sharp(data).rotate().resize({ width: 1568, height: 1568, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+}
+
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** Drafts product copy from a photo and notes. Returns the log id (the draft id) and the draft. */
+export async function draftProductCopy(
+  actor: Actor,
+  input: { image?: { data: Buffer; contentType: string }; name?: string; notes?: string; type?: "physical" | "digital" },
+  now = new Date(),
+) {
+  assertPermission(actor, "catalog.write");
+  if (!input.image && !input.name?.trim() && !input.notes?.trim()) throw new AppError("ai_empty", "أرفق صورة أو اكتب اسماً أو ملاحظات عن المنتج");
+  if (input.image && !IMAGE_TYPES.includes(input.image.contentType)) throw new AppError("bad_image", "نوع الصورة غير مدعوم");
+  if (input.image && input.image.data.length > 10 * 1024 * 1024) throw new AppError("too_large", "حجم الصورة أكبر من 10 ميغابايت");
+
+  const cfg = await taskConfig("product_copy");
+  if (!cfg.enabled) throw new AppError("ai_disabled", "توليد المحتوى متوقف حالياً");
+  const usage = await usageThisMonth(actor.storeId, now);
+  if (usage.calls >= usage.limit) throw new AppError("ai_quota", `بلغت حد ${usage.limit} مسودة هذا الشهر`, 429);
+
+  let imageKey: string | null = null;
+  const images: ImageInput[] = [];
+  if (input.image) {
+    const jpeg = await prepareImage(input.image.data);
+    imageKey = storeKey(actor.storeId, "ai-drafts", `${randomUUID()}.jpg`);
+    await storage().put("private", imageKey, jpeg, "image/jpeg");
+    images.push({ mediaType: "image/jpeg", base64: jpeg.toString("base64") });
+  }
+
+  const prompt = [
+    "اكتب محتوى صفحة منتج لمتجر إلكتروني سعودي.",
+    `نوع المنتج: ${input.type === "digital" ? "رقمي (ملف للتنزيل)" : "منتج عيني يُشحن"}`,
+    input.name?.trim() ? `الاسم المقترح من التاجر: ${input.name.trim().slice(0, 200)}` : "",
+    input.notes?.trim() ? `ملاحظات التاجر:\n${input.notes.trim().slice(0, 2000)}` : "",
+    images.length ? "الصورة المرفقة هي صورة المنتج." : "لا توجد صورة؛ اعتمد على ملاحظات التاجر فقط.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const provider = override ?? (env().AI_DRIVER === "fake" ? fakeProvider : providers[cfg.provider]);
+  if (!provider) throw new AppError("ai_provider", "مزود الذكاء الاصطناعي غير مهيأ");
+  const started = Date.now();
+  let result;
+  try {
+    result = await provider.generate({
+      model: cfg.model,
+      effort: cfg.effort as "medium",
+      maxTokens: cfg.maxTokens,
+      system: PRODUCT_COPY_SYSTEM,
+      prompt,
+      images,
+      schema: productCopySchema,
+    });
+  } catch (e) {
+    await log(actor, { provider: provider.name, model: cfg.model, status: "error", error: (e as Error).message.slice(0, 500), latencyMs: Date.now() - started, imageKey });
+    throw new AppError("ai_failed", "تعذر توليد المحتوى الآن، حاول بعد قليل", 502);
+  }
+  const latencyMs = Date.now() - started;
+  const tokens = { inputTokens: result.inputTokens, outputTokens: result.outputTokens, costMicroUsd: costMicroUsd(result.model, result.inputTokens, result.outputTokens) };
+  if (result.status !== "ok") {
+    await log(actor, { provider: provider.name, model: result.model, status: result.status, error: result.error, latencyMs, imageKey, ...tokens });
+    throw new AppError("ai_failed", result.status === "refused" ? "رفض النموذج هذا الطلب، جرّب صورة أو وصفاً آخر" : "لم يكتمل الرد، حاول مرة أخرى", 502);
+  }
+  const draft = cleanCopy(result.output);
+  const id = await log(actor, { provider: provider.name, model: result.model, status: "ok", output: draft, latencyMs, imageKey, ...tokens });
+  return { id, draft, model: result.model, ...tokens };
+}
+
+function cleanCopy(c: ProductCopy): ProductCopy {
+  const slug = c.slug.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "product";
+  return {
+    ...c,
+    slug,
+    highlights: c.highlights.map((h) => h.trim()).filter(Boolean).slice(0, 6),
+    seoTitleAr: c.seoTitleAr.slice(0, 70),
+    seoDescriptionAr: c.seoDescriptionAr.slice(0, 170),
+  };
+}
+
+async function log(
+  actor: Actor,
+  r: { provider: string; model: string; status: string; error?: string; output?: ProductCopy; latencyMs: number; imageKey: string | null; inputTokens?: number; outputTokens?: number; costMicroUsd?: number },
+) {
+  const [row] = await withStore(actor.storeId, (tx) =>
+    tx
+      .insert(aiCallLog)
+      .values({
+        storeId: actor.storeId,
+        accountId: actor.accountId,
+        task: "product_copy",
+        provider: r.provider,
+        model: r.model,
+        status: r.status,
+        error: r.error,
+        output: r.output,
+        latencyMs: r.latencyMs,
+        imageKey: r.imageKey,
+        inputTokens: r.inputTokens ?? 0,
+        outputTokens: r.outputTokens ?? 0,
+        costMicroUsd: r.costMicroUsd ?? 0,
+      })
+      .returning({ id: aiCallLog.id }),
+  );
+  return row!.id;
+}
+
+/** A saved draft of this store, for pre-filling the product form. */
+export async function getDraft(storeId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [row] = await withStore(storeId, (tx) => tx.select().from(aiCallLog).where(and(eq(aiCallLog.id, id), eq(aiCallLog.status, "ok"))));
+  if (!row) return null;
+  return { id: row.id, draft: row.output as ProductCopy, imageKey: row.imageKey, model: row.model };
+}
+
+/** The draft's photo, to attach to the product created from it. */
+export async function draftImage(storeId: string, imageKey: string) {
+  assertKeyInStore(imageKey, storeId);
+  return storage().get("private", imageKey);
+}
+
+/** Composes the description saved on the product from the draft parts. */
+export function composeDescription(d: Pick<ProductCopy, "descriptionAr" | "highlights">) {
+  return [d.descriptionAr.trim(), ...d.highlights.map((h) => `• ${h}`)].filter(Boolean).join("\n\n");
+}

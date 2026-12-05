@@ -6,6 +6,7 @@ import { can } from "@/modules/auth/permissions";
 import { AppError } from "@/lib/errors";
 import { formatSar, sarToHalalas } from "@/lib/money";
 import { storeBaseUrl } from "@/modules/fulfillment";
+import { composeDescription, draftImage, draftProductCopy, getDraft, usageThisMonth } from "@/modules/ai";
 
 export const dynamic = "force-dynamic";
 
@@ -36,11 +37,33 @@ async function createAction(form: FormData) {
       await attachDigitalFile(ctx, p.id, { filename: file.name, contentType: file.type || "application/octet-stream", data: Buffer.from(await file.arrayBuffer()) });
     }
     const image = form.get("image");
-    if (image instanceof File && image.size > 0) await addProductImage(ctx, p.id, Buffer.from(await image.arrayBuffer()), image.type);
+    const draft = form.get("draftId") ? await getDraft(ctx.storeId, String(form.get("draftId"))) : null;
+    const alt = draft ? { ar: draft.draft.imageAltAr } : undefined;
+    if (image instanceof File && image.size > 0) await addProductImage(ctx, p.id, Buffer.from(await image.arrayBuffer()), image.type, alt);
+    else if (draft?.imageKey) await addProductImage(ctx, p.id, await draftImage(ctx.storeId, draft.imageKey), "image/jpeg", alt);
   } catch (e) {
     fail(e);
   }
   revalidatePath("/admin/products");
+}
+
+async function draftAction(form: FormData) {
+  "use server";
+  const ctx = await requireCtx("catalog.write");
+  const image = form.get("aiImage");
+  let id: string;
+  try {
+    const r = await draftProductCopy(ctx, {
+      image: image instanceof File && image.size > 0 ? { data: Buffer.from(await image.arrayBuffer()), contentType: image.type } : undefined,
+      name: String(form.get("aiName") ?? ""),
+      notes: String(form.get("aiNotes") ?? ""),
+      type: form.get("aiType") === "digital" ? "digital" : "physical",
+    });
+    id = r.id;
+  } catch (e) {
+    fail(e);
+  }
+  redirect(`/admin/products?draft=${id!}#new-product`);
 }
 
 async function statusAction(productId: string, status: "active" | "draft") {
@@ -54,9 +77,12 @@ async function statusAction(productId: string, status: "active" | "draft") {
   revalidatePath("/admin/products");
 }
 
-export default async function Products({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function Products({ searchParams }: { searchParams: Promise<{ error?: string; draft?: string }> }) {
   const ctx = await requireCtx("catalog.read");
-  const { error } = await searchParams;
+  const { error, draft: draftId } = await searchParams;
+  const draft = draftId ? await getDraft(ctx.storeId, draftId) : null;
+  const d = draft?.draft;
+  const aiUsage = await usageThisMonth(ctx.storeId);
   const products = await listProducts(ctx.storeId);
   const base = storeBaseUrl(ctx.stores.find((s) => s.id === ctx.storeId)!.slug);
   const canWrite = can(ctx.role, "catalog.write");
@@ -88,13 +114,34 @@ export default async function Products({ searchParams }: { searchParams: Promise
         </table>
       </div>
       {canWrite && (
-        <form action={createAction} className="card grid gap-3 sm:grid-cols-2">
+        <form action={draftAction} className="card grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <h2 className="font-semibold">اكتب صفحة المنتج بالذكاء الاصطناعي</h2>
+            <p className="text-sm text-stone-600">ارفع صورة المنتج وأضف ما تعرفه عنه، ونقترح الاسم والوصف والمزايا ونص الصورة وحقول محركات البحث. تراجع المسودة وتعدلها قبل الحفظ. ({aiUsage.calls} من {aiUsage.limit} هذا الشهر)</p>
+          </div>
+          <label className="block"><span className="label">صورة المنتج</span><input name="aiImage" type="file" accept="image/jpeg,image/png,image/webp" className="input" /></label>
+          <label className="block"><span className="label">النوع</span><select name="aiType" className="input"><option value="physical">عيني</option><option value="digital">رقمي</option></select></label>
+          <label className="block"><span className="label">اسم مبدئي (اختياري)</span><input name="aiName" className="input" /></label>
+          <label className="block"><span className="label">ملاحظات: الخامة، المقاسات، الاستخدام (اختياري)</span><input name="aiNotes" className="input" /></label>
+          <button className="btn-secondary sm:col-span-2">اقترح المحتوى</button>
+        </form>
+      )}
+      {canWrite && (
+        <form action={createAction} id="new-product" key={draft?.id ?? "blank"} className="card grid gap-3 sm:grid-cols-2">
           <h2 className="font-semibold sm:col-span-2">منتج جديد</h2>
+          {d && (
+            <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2" role="status">
+              مسودة مقترحة من الذكاء الاصطناعي ({draft.model}). راجع كل حقل قبل الحفظ.{draft.imageKey && " ستُرفق الصورة التي رفعتها تلقائياً ما لم تختر صورة أخرى."}
+              <input type="hidden" name="draftId" value={draft.id} />
+              <p className="mt-2"><b>عنوان البحث:</b> {d.seoTitleAr}</p>
+              <p><b>وصف البحث:</b> {d.seoDescriptionAr}</p>
+            </div>
+          )}
           <label className="block"><span className="label">النوع</span><select name="type" className="input"><option value="physical">عيني</option><option value="digital">رقمي (ملف للتنزيل)</option></select></label>
-          <label className="block"><span className="label">الرابط (بالإنجليزية)</span><input name="slug" className="input" required pattern="[a-z0-9-]+" dir="ltr" placeholder="black-abaya" /></label>
-          <label className="block"><span className="label">الاسم بالعربية</span><input name="title" className="input" required /></label>
-          <label className="block"><span className="label">الاسم بالإنجليزية (اختياري)</span><input name="titleEn" className="input" dir="ltr" /></label>
-          <label className="block sm:col-span-2"><span className="label">الوصف</span><textarea name="description" className="input" rows={3} /></label>
+          <label className="block"><span className="label">الرابط (بالإنجليزية)</span><input name="slug" className="input" required pattern="[a-z0-9-]+" dir="ltr" placeholder="black-abaya" defaultValue={d?.slug} /></label>
+          <label className="block"><span className="label">الاسم بالعربية</span><input name="title" className="input" required defaultValue={d?.titleAr} /></label>
+          <label className="block"><span className="label">الاسم بالإنجليزية (اختياري)</span><input name="titleEn" className="input" dir="ltr" defaultValue={d?.titleEn} /></label>
+          <label className="block sm:col-span-2"><span className="label">الوصف</span><textarea name="description" className="input" rows={d ? 8 : 3} defaultValue={d ? composeDescription(d) : undefined} /></label>
           <label className="block"><span className="label">السعر (ر.س شامل الضريبة)</span><input name="price" className="input" required inputMode="decimal" /></label>
           <label className="block"><span className="label">المخزون لكل متغير</span><input name="stock" className="input" defaultValue={0} inputMode="numeric" /></label>
           <label className="block"><span className="label">اسم الخيار (مثل المقاس)</span><input name="optionName" className="input" /></label>

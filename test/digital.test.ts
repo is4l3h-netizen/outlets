@@ -76,7 +76,7 @@ describe("digital delivery", () => {
       if (r.ok) expect(r.data.toString()).toContain("%PDF");
     }
     expect(await download(link, store.id)).toEqual({ ok: false, reason: "exhausted" });
-    expect(await download(link.replace(/.$/, "x"), store.id)).toEqual({ ok: false, reason: "invalid" });
+    expect(await download(link.slice(0, -1) + (link.endsWith("x") ? "y" : "x"), store.id)).toEqual({ ok: false, reason: "invalid" });
     const logs = await withStore(store.id, (tx) => tx.select().from(downloadLog).where(eq(downloadLog.entitlementId, ent!.e.id)));
     expect(logs.map((l) => l.outcome).sort()).toEqual(["exhausted", "expired", "served", "served", "served", "served", "served"]);
   });
