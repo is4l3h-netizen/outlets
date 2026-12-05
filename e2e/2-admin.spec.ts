@@ -21,8 +21,14 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   await expect(page.getByText("طلبات اليوم المدفوعة")).toBeVisible();
   await page.getByRole("link", { name: "الطلبات" }).click();
   await expect(page.getByRole("heading", { name: "الطلبات" })).toBeVisible();
-  await page.locator("table a").first().click();
+  // Open a paid physical order and buy a label at the first quoted rate.
+  await page.locator("tr", { hasText: "مدفوع" }).filter({ hasText: "شراء" }).locator("a").first().click();
   await expect(page.getByText("سجل الحالات")).toBeVisible();
+  const label = page.getByRole("button", { name: "إنشاء البوليصة" });
+  if (await label.isVisible()) {
+    await label.click();
+    await expect(page.getByText("أُنشئت البوليصة")).toBeVisible();
+  }
   const refund = page.getByRole("button", { name: "استرداد المبلغ" });
   if (await refund.isVisible()) {
     await page.getByLabel("المبلغ (ر.س)").fill("5");

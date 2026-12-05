@@ -1,7 +1,7 @@
 /**
  * Fulfillment. Digital: entitlement per paid digital line, a downloads page
  * that mints signed links valid 15 minutes, 5 downloads per entitlement, a log
- * row per attempt, revocation on full refund. Shipping (Torod) plugs in via ShippingProvider.
+ * row per attempt, revocation on full refund. Shipping lives in modules/shipping.
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { withStore } from "@/db/client";
@@ -16,11 +16,6 @@ import { subdomainFor } from "../tenancy";
 export const DOWNLOAD_LINK_TTL_MS = 15 * 60_000;
 export const ORDER_ACCESS_TTL_MS = 30 * 24 * 3600_000;
 
-export interface ShippingProvider {
-  rates(input: { storeId: string; city: string; weightGrams: number }): Promise<{ carrier: string; priceHalalas: number; days: string }[]>;
-  createShipment(input: { storeId: string; orderId: string }): Promise<{ trackingNumber: string; labelUrl: string }>;
-  track(trackingNumber: string): Promise<{ status: "label_created" | "in_transit" | "delivered" | "returned" }>;
-}
 
 /** Token for a customer's order pages (status, downloads, receipt). */
 export const orderAccessToken = (storeId: string, orderId: string) =>
