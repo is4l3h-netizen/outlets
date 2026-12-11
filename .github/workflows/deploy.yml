@@ -38,6 +38,10 @@ jobs:
           # spaces at line ends, which OpenSSH rejects ("error in libcrypto").
           printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null || { echo "::error::DEPLOY_SSH_KEY is not a valid private key. Copy it again from BEGIN to END."; exit 1; }
+          ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null || {
+            echo "Key shape (no secret content): lines=$(wc -l < ~/.ssh/id_ed25519) lengths=$(awk '{printf "%d ", length}' ~/.ssh/id_ed25519)"
+            head -1 ~/.ssh/id_ed25519 | grep -qx -- '-----BEGIN OPENSSH PRIVATE KEY-----' && echo "BEGIN line ok" || echo "BEGIN line wrong"
+            tail -1 ~/.ssh/id_ed25519 | grep -qx -- '-----END OPENSSH PRIVATE KEY-----' && echo "END line ok" || echo "END line wrong"
+            LC_ALL=C grep -c '[^A-Za-z0-9+/=-]' ~/.ssh/id_ed25519 | sed 's/^/lines with odd characters: /' || true echo "::error::DEPLOY_SSH_KEY is not a valid private key. Copy it again from BEGIN to END."; exit 1; }
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
           ssh -o BatchMode=yes -o ServerAliveInterval=30 "deploy@$DEPLOY_HOST" deploy
