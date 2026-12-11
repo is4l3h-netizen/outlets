@@ -34,7 +34,20 @@ jobs:
             exit 0
           fi
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          # Keys pasted from Windows terminals (PuTTY) often carry \r or stray
+          # spaces at line ends, which OpenSSH rejects ("error in libcrypto").
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' > ~/.ssh/id_ed25519
+          # Accept a key pasted without its BEGIN/END lines.
+          if ! grep -q -- '-----BEGIN' ~/.ssh/id_ed25519; then
+            { echo '-----BEGIN OPENSSH PRIVATE KEY-----'; cat ~/.ssh/id_ed25519; echo '-----END OPENSSH PRIVATE KEY-----'; } > ~/.ssh/k && mv ~/.ssh/k ~/.ssh/id_ed25519
+          fi
           chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null || {
+            echo "Key shape (no secret content): lines=$(wc -l < ~/.ssh/id_ed25519) lengths=$(awk '{printf "%d ", length}' ~/.ssh/id_ed25519)"
+            head -1 ~/.ssh/id_ed25519 | grep -qx -- '-----BEGIN OPENSSH PRIVATE KEY-----' && echo "BEGIN line ok" || echo "BEGIN line wrong"
+            tail -1 ~/.ssh/id_ed25519 | grep -qx -- '-----END OPENSSH PRIVATE KEY-----' && echo "END line ok" || echo "END line wrong"
+            LC_ALL=C grep -c '[^A-Za-z0-9+/=-]' ~/.ssh/id_ed25519 | sed 's/^/lines with odd characters: /' || true
+            echo "::error::DEPLOY_SSH_KEY is not a valid private key. Copy it again from BEGIN to END."; exit 1; }
+          echo "Deploy key fingerprint: $(ssh-keygen -y -f ~/.ssh/id_ed25519 | ssh-keygen -lf - | awk '{print $2}')"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
           ssh -o BatchMode=yes -o ServerAliveInterval=30 "deploy@$DEPLOY_HOST" deploy
