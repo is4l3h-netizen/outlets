@@ -37,6 +37,10 @@ jobs:
           # Keys pasted from Windows terminals (PuTTY) often carry \r or stray
           # spaces at line ends, which OpenSSH rejects ("error in libcrypto").
           printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' > ~/.ssh/id_ed25519
+          # Accept a key pasted without its BEGIN/END lines.
+          if ! grep -q -- '-----BEGIN' ~/.ssh/id_ed25519; then
+            { echo '-----BEGIN OPENSSH PRIVATE KEY-----'; cat ~/.ssh/id_ed25519; echo '-----END OPENSSH PRIVATE KEY-----'; } > ~/.ssh/k && mv ~/.ssh/k ~/.ssh/id_ed25519
+          fi
           chmod 600 ~/.ssh/id_ed25519
           ssh-keygen -y -f ~/.ssh/id_ed25519 > /dev/null || {
             echo "Key shape (no secret content): lines=$(wc -l < ~/.ssh/id_ed25519) lengths=$(awk '{printf "%d ", length}' ~/.ssh/id_ed25519)"
