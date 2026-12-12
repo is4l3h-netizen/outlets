@@ -102,8 +102,8 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
   return (
     <form action={formAction} className="grid gap-5">
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-      <section className="card grid gap-3">
-        <h2 className="font-semibold">1. بيانات التواصل</h2>
+      <section className="bento grid gap-4 p-5 sm:p-6">
+        <h2 className="step-title"><span className="step-num">1</span>بيانات التواصل</h2>
         <div>
           <label className="label" htmlFor="phone">رقم الجوال</label>
           <input className="input" id="phone" name="phone" inputMode="tel" autoComplete="tel" placeholder="05XXXXXXXX" required value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" />
@@ -120,8 +120,8 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
         )}
       </section>
       {requiresShipping && (
-        <section className="card grid gap-3">
-          <h2 className="font-semibold">2. عنوان التوصيل</h2>
+        <section className="bento grid gap-4 p-5 sm:p-6">
+          <h2 className="step-title"><span className="step-num">2</span>عنوان التوصيل</h2>
           <AddressMap onResolve={fromMap} focus={focus} />
           <input type="hidden" name="lat" value={addr.lat} />
           <input type="hidden" name="lng" value={addr.lng} />
@@ -161,18 +161,18 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
       )}
       <input type="hidden" name="paymentMethod" value={isCod ? "cod" : "online"} />
       {cod && (
-        <section className="card grid gap-3">
-          <h2 className="font-semibold">{requiresShipping ? "3" : "2"}. طريقة الدفع</h2>
-          <label className="flex items-center gap-2 rounded-lg border border-stone-200 p-3 has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50">
+        <section className="bento grid gap-3 p-5 sm:p-6">
+          <h2 className="step-title"><span className="step-num">{requiresShipping ? "3" : "2"}</span>طريقة الدفع</h2>
+          <label className="choice">
             <input type="radio" name="pm" checked={!isCod} onChange={() => setMethod("online")} />
-            <span>الدفع الإلكتروني <span className="hint">مدى، البطاقات، Apple Pay</span></span>
+            <span className="grid"><span className="font-medium">الدفع الإلكتروني</span><span className="text-xs text-stone-500">مدى، البطاقات، Apple Pay</span></span>
           </label>
-          <label className="flex items-center gap-2 rounded-lg border border-stone-200 p-3 has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50">
+          <label className="choice">
             <input type="radio" name="pm" checked={isCod} onChange={() => setMethod("cod")} />
-            <span>الدفع عند الاستلام <span className="hint">{cod.feeLabel}</span></span>
+            <span className="grid"><span className="font-medium">الدفع عند الاستلام</span><span className="text-xs text-stone-500">{cod.feeLabel}</span></span>
           </label>
           {isCod && !phoneVerified && (
-            <div className="grid gap-2 rounded-lg bg-stone-50 p-3">
+            <div className="grid gap-2 rounded-2xl bg-stone-50 p-4">
               <p className="text-sm">لتأكيد الطلب بالدفع عند الاستلام نتحقق من رقم جوالك برمز لمرة واحدة.</p>
               {otp.step === "idle" || otp.step === "sending" ? (
                 <button type="button" className="btn-secondary justify-self-start" onClick={requestCode} disabled={!phoneOk || otp.step === "sending"}>
@@ -205,10 +205,12 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
           {state.error}
         </p>
       )}
+      <div className="sticky bottom-0 z-10 -mx-4 grid gap-2 border-t border-stone-200 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
       <button className="btn w-full text-lg" disabled={pending || (isCod && !phoneVerified)}>
         {pending ? (isCod ? "نؤكد طلبك…" : "جارٍ التحويل للدفع…") : isCod ? cod.payLabel : payLabel}
       </button>
       <p className="text-center text-xs text-stone-600">{isCod ? "تدفع نقدًا أو بالشبكة عند استلام الطلب" : "الدفع عبر صفحة مزود الدفع الآمنة: مدى، البطاقات، Apple Pay"}</p>
+      </div>
     </form>
   );
 }
