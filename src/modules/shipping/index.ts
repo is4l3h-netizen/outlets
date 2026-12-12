@@ -3,6 +3,7 @@
  * sandbox until credentials exist), or manual shipping when no aggregator is
  * connected. Tracking updates move the order's fulfillment state machine.
  */
+import { enqueueOrderEvent } from "../messaging/order-events";
 import { and, eq, inArray, lt, or, isNull, sql } from "drizzle-orm";
 import { platformDb, withStore, type Tx } from "@/db/client";
 import { order, orderLine, productVariant, shipment, shippingConnection, type PickupAddress } from "@/db/schema";
@@ -104,6 +105,7 @@ async function startShipment(tx: Tx, storeId: string, o: typeof order.$inferSele
     await recordTransition(tx, { storeId, machine: "fulfillment", entityId: o.id, from: "unfulfilled", to: "label_created", reason: `shipment:${data.carrier}`, source: `user:${actorId}` });
   }
   await audit(tx, storeId, actorId, "shipment.created", o.id, { carrier: data.carrier, tracking: data.trackingNumber });
+  await enqueueOrderEvent(tx, storeId, o.id, "shipped");
   return s!;
 }
 
@@ -165,6 +167,7 @@ export async function applyTracking(storeId: string, shipmentId: string, status:
       await recordTransition(tx, { storeId, machine: "fulfillment", entityId: o!.id, from, to, reason: `tracking:${s.trackingNumber}`, source });
       from = to;
     }
+    if (path.includes("delivered")) await enqueueOrderEvent(tx, storeId, o!.id, "delivered");
     if (path.length) await tx.update(order).set({ fulfillmentStatus: from as typeof order.$inferSelect.fulfillmentStatus }).where(eq(order.id, o!.id));
     return status;
   });

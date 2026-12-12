@@ -1,5 +1,5 @@
 /**
- * Outbound messages (email now; WhatsApp/SMS adapters next). Three purposes are
+ * Outbound messages: email (SMTP), SMS (Taqnyat); dev/test write to the outbox. Three purposes are
  * kept apart: auth (OTP), transactional (tied to an order), marketing (needs
  * recorded consent). Each logical message has a dedupe key and goes out once.
  */
@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withStore, type Tx } from "@/db/client";
-import { outboundMessage } from "@/db/schema";
+import { outboundMessage, store } from "@/db/schema";
 import { env } from "@/lib/env";
 import { enqueue, QUEUES } from "@/lib/queue";
 import { renderTemplate } from "./templates";
@@ -46,8 +46,10 @@ export async function queueMessage(tx: Tx, m: MessageInput): Promise<boolean> {
   return true;
 }
 
+export type OutgoingMessage = { channel: string; to: string; subject: string; text: string; html: string; fromName?: string };
+
 export interface MessageDriver {
-  send(msg: { channel: string; to: string; subject: string; text: string; html: string }): Promise<void>;
+  send(msg: OutgoingMessage): Promise<void>;
 }
 
 /** Development driver: writes each message to <STORAGE_DIR>/outbox and logs it. */
@@ -60,8 +62,47 @@ export const fileDriver: MessageDriver = {
   },
 };
 
-let driver: MessageDriver = fileDriver;
-export const setMessageDriver = (d: MessageDriver) => (driver = d);
+/** Email over SMTP (any provider: Zoho, Google Workspace, Amazon SES, Resend…). */
+let transport: import("nodemailer").Transporter | undefined;
+export const smtpDriver: MessageDriver = {
+  async send(msg) {
+    const e = env();
+    if (!transport) {
+      const nodemailer = await import("nodemailer");
+      transport = nodemailer.createTransport(e.SMTP_URL!);
+    }
+    await transport.sendMail({
+      from: { name: msg.fromName ?? e.MAIL_FROM_NAME, address: e.MAIL_FROM! },
+      to: msg.to,
+      subject: msg.subject,
+      text: msg.text,
+      html: msg.html,
+    });
+  },
+};
+
+/** SMS through the store's Taqnyat account (or the platform's); the text body only. */
+const smsDriver = (storeId: string): MessageDriver => ({
+  async send(msg) {
+    const { taqnyatCreds } = await import("../integrations");
+    const { liveChannels } = await import("../otp/channels");
+    const creds = await taqnyatCreds(storeId);
+    if (!creds) return fileDriver.send(msg);
+    await liveChannels.sms(msg.to, msg.text, creds);
+  },
+});
+
+let override: MessageDriver | null = null;
+/** Test hook: one driver for every channel. */
+export const setMessageDriver = (d: MessageDriver | null) => (override = d);
+
+function driverFor(storeId: string, channel: string): MessageDriver {
+  if (override) return override;
+  if (channel === "email") return env().SMTP_URL && env().MAIL_FROM ? smtpDriver : fileDriver;
+  if (channel === "sms") return smsDriver(storeId);
+  // Business-initiated WhatsApp needs an approved template per message type; not wired yet.
+  return fileDriver;
+}
 
 /** Sends one queued message; safe to call repeatedly (sends at most once). */
 export async function deliverMessage(storeId: string, messageId: string) {
@@ -69,7 +110,8 @@ export async function deliverMessage(storeId: string, messageId: string) {
     const [m] = await tx.select().from(outboundMessage).where(eq(outboundMessage.id, messageId)).for("update");
     if (!m || m.sentAt) return false;
     const rendered = renderTemplate(m.template, m.locale as "ar" | "en", m.vars);
-    await driver.send({ channel: m.channel, to: m.to, ...rendered });
+    const [s] = await tx.select({ name: store.name }).from(store).where(eq(store.id, storeId));
+    await driverFor(storeId, m.channel).send({ channel: m.channel, to: m.to, ...rendered, fromName: s?.name.ar });
     await tx.update(outboundMessage).set({ sentAt: new Date() }).where(eq(outboundMessage.id, m.id));
     return true;
   });

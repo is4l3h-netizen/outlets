@@ -24,14 +24,19 @@ import { audit } from "../tenancy";
 import { moyasar } from "./moyasar";
 import type { ConnectionSecrets, PaymentProvider, ProviderState } from "./provider";
 import { sandbox } from "./sandbox";
+import { enqueueOrderEvent } from "../messaging/order-events";
 
-export { sandbox };
+export { sandbox, moyasar as moyasarProvider };
 
 const PROVIDERS: Record<string, PaymentProvider> = { moyasar, sandbox };
 
-/** Which adapter handles a store's "moyasar" connection in this environment. */
-export function providerFor(name: string): PaymentProvider {
-  if (name === "moyasar" && env().PAYMENTS_DRIVER === "sandbox") return sandbox;
+/**
+ * Which adapter handles a store's connection. The built-in sandbox only ever
+ * stands in for test-mode keys: a store with live keys always reaches the real
+ * provider, so a misconfigured server can never mark real orders paid for free.
+ */
+export function providerFor(name: string, mode: "test" | "live"): PaymentProvider {
+  if (name === "moyasar" && mode === "test" && env().PAYMENTS_DRIVER === "sandbox") return sandbox;
   const p = PROVIDERS[name];
   if (!p) throw new Error(`unknown provider ${name}`);
   return p;
@@ -96,6 +101,17 @@ async function loadConnection(tx: Tx, provider: string): Promise<ConnectionSecre
 
 export const getConnection = (storeId: string, provider = "moyasar") => withStore(storeId, (tx) => loadConnection(tx, provider));
 
+/** "live" (real money), "test" (provider test keys or the built-in sandbox) or null (no card payments). */
+export async function paymentModeOf(storeId: string, provider = "moyasar"): Promise<"test" | "live" | null> {
+  const [c] = await withStore(storeId, (tx) =>
+    tx
+      .select({ mode: paymentConnection.mode })
+      .from(paymentConnection)
+      .where(and(eq(paymentConnection.provider, provider), eq(paymentConnection.active, true))),
+  );
+  return c?.mode ?? null;
+}
+
 // ───────────────────────────── starting a payment ─────────────────────────────
 
 export type StartPaymentResult = { attemptId: string; redirectUrl: string };
@@ -136,7 +152,7 @@ export async function startPayment(
 
   const { attempt, order: o, conn } = prepared;
   try {
-    const session = await providerFor(provider).createSession(conn, {
+    const session = await providerFor(provider, conn.mode).createSession(conn, {
       attemptId: attempt.id,
       amount: attempt.amountHalalas,
       currency: attempt.currency,
@@ -262,6 +278,7 @@ async function markPaid(tx: Tx, storeId: string, o: typeof order.$inferSelect, s
   await recordTransition(tx, { storeId, machine: "order", entityId: o.id, from, to: "paid", reason: "payment_captured", source });
   // Side effects are jobs created in this same transaction: exactly once per paid transition.
   if (o.kind === "purchase") {
+    await enqueueOrderEvent(tx, storeId, o.id, "placed");
     const lines = await tx.select({ t: orderLine.productType }).from(orderLine).where(eq(orderLine.orderId, o.id));
     if (lines.some((l) => l.t === "digital")) {
       await enqueue(tx, QUEUES.deliverDigital, { storeId, orderId: o.id }, { singletonKey: `deliver:${o.id}` });
@@ -294,13 +311,13 @@ export type WebhookResult = { status: number; outcome: string };
  * by fetching the state from the provider. The payload alone never changes state.
  */
 export async function handleWebhook(storeId: string, providerName: string, rawBody: string, headers: Headers): Promise<WebhookResult> {
-  const provider = providerFor(providerName);
   let conn: ConnectionSecrets;
   try {
     conn = await getConnection(storeId, providerName);
   } catch {
     return { status: 404, outcome: "no_connection" };
   }
+  const provider = providerFor(providerName, conn.mode);
   const evt = provider.verifyWebhook(conn, rawBody, headers);
   if (!evt) return { status: 401, outcome: "bad_signature" };
   if (conn.providerAccountId && evt.accountRef !== conn.providerAccountId) return { status: 401, outcome: "wrong_account" };
@@ -355,7 +372,7 @@ export async function resolveAttempt(storeId: string, attemptId: string, now = D
     // Session creation never completed; nothing can have been charged.
     return null;
   }
-  const provider = providerFor(a.provider);
+  const provider = providerFor(a.provider, conn.mode);
   const state = await provider.fetchState(conn, { sessionId: a.providerSessionId, paymentId: a.providerPaymentId });
   const outcome = await applyProviderState(storeId, a.id, state, "poll");
   if (outcome !== "still_pending") return null;
@@ -453,7 +470,7 @@ export async function refundOrder(actor: Actor, orderId: string, input: RefundIn
       .where(and(eq(refund.attemptId, r.attemptId), eq(refund.status, "succeeded")));
     return { attempt: attempt!, conn: await loadConnection(tx, attempt!.provider), succeededBefore: done.reduce((s, x) => s + x.amountHalalas, 0) };
   });
-  const provider = providerFor(attempt.provider);
+  const provider = providerFor(attempt.provider, conn.mode);
 
   // If a previous call went through but its answer was lost, the provider
   // already shows this amount refunded: record it instead of refunding twice.
