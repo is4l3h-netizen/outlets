@@ -5,7 +5,7 @@ import { availableQty, listProducts } from "@/modules/catalog";
 import { listCampaigns } from "@/modules/donations";
 import { formatSar } from "@/lib/money";
 import { ProductGrid, type GridProduct } from "./product-grid";
-import { Hero3D } from "./hero-3d";
+import { Hero3D } from "@/app/_ui/generative-3d";
 
 export default async function StoreHome({ params }: { params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
