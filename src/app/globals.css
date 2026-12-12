@@ -1,13 +1,58 @@
 @import "tailwindcss";
 
 /*
- * Design system: one Arabic typeface (IBM Plex Sans Arabic, self-hosted),
+ * Graphik Arabic (Commercial Type) is a commercial font used under the store
+ * owner's web licence. The repository is public, so the files are NOT here:
+ * production serves them from deploy/fonts/ on the server (Caddy), local dev
+ * from public/fonts/licensed/. Both folders are git-ignored. See
+ * deploy/README.md → "Licensed font".
+ */
+@font-face {
+  font-family: "Graphik Arabic";
+  src: url("/fonts/licensed/GraphikArabic-Light.woff2") format("woff2");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Graphik Arabic";
+  src: url("/fonts/licensed/GraphikArabic-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Graphik Arabic";
+  src: url("/fonts/licensed/GraphikArabic-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Graphik Arabic";
+  src: url("/fonts/licensed/GraphikArabic-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Graphik Arabic";
+  src: url("/fonts/licensed/GraphikArabic-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+ * Design system: one Arabic typeface (Graphik Arabic, licensed, served from
+ * /fonts/licensed/ and never committed; IBM Plex Sans Arabic is the fallback
+ * when those files are absent),
  * a calm neutral palette with the store's brand colour as the only accent,
  * 44px touch targets, visible keyboard focus, and a small set of components
  * (buttons, inputs, cards, alerts, tables, badges) used on every page.
  */
 @theme {
-  --font-sans: "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+  --font-sans: "Graphik Arabic", "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
   --color-surface: #f7f7f5;
   --shadow-card: 0 1px 2px rgb(28 25 23 / 0.04), 0 1px 1px rgb(28 25 23 / 0.02);
   --shadow-raised: 0 4px 16px rgb(28 25 23 / 0.08);

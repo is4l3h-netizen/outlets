@@ -27,6 +27,9 @@ before=$(git rev-parse HEAD)
 git reset --quiet --hard "origin/$BRANCH"
 echo "    ${before:0:7} -> $(git rev-parse --short HEAD)"
 
+# Licensed font files are copied here by hand (never in git); keep the folder.
+mkdir -p deploy/fonts
+
 if docker image inspect outlets-app:latest >/dev/null 2>&1; then
   docker tag outlets-app:latest outlets-app:previous
 fi
