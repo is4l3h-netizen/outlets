@@ -4,6 +4,7 @@ import { requestOrigin, storeBase, storeForHost } from "@/app/_lib/storefront";
 import { cookies } from "next/headers";
 import { ConsentLink, StoreAnalytics } from "./_analytics/analytics";
 import { CONSENT_COOKIE } from "@/modules/analytics/events";
+import { CartButton } from "./cart/cart-button";
 
 export async function generateMetadata({ params }: { params: Promise<{ host: string }> }): Promise<Metadata> {
   const { store } = await storeForHost((await params).host);
@@ -45,8 +46,9 @@ export default async function StoreLayout({ children, params }: { children: Reac
             </span>
             {store.name.ar}
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             {store.kind === "charity" && <span className="badge">جمعية</span>}
+            {store.kind === "commerce" && <CartButton base={base} />}
             <Link href={`${base}/account`} className="btn-ghost text-sm">
               <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" strokeLinecap="round" /></svg>
               حسابي
