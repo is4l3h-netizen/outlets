@@ -60,6 +60,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./fonts:/srv/fonts:ro
       - caddy_data:/data
       - caddy_config:/config
     restart: unless-stopped

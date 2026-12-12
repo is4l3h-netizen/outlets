@@ -10,3 +10,6 @@ test-results/
 playwright-report/
 .ci-ca.crt
 .vitest/
+# Licensed (commercial) font files: never commit, the repository is public.
+public/fonts/licensed/
+deploy/fonts/

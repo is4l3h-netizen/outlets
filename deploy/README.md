@@ -108,6 +108,35 @@ docker compose start web worker
 
 انسخ ملفات النسخ الاحتياطي خارج السيرفر من وقت لآخر، إلى جهازك أو إلى خدمة تخزين.
 
+## الخط المرخّص (Graphik Arabic)
+
+الخط الرئيسي للمتجر ولوحة التحكم هو Graphik Arabic، وهو خط تجاري برخصة ويب. المستودع عام، لذلك ملفات الخط **لا تُرفع إلى GitHub أبدًا**، وتبقى على السيرفر فقط في المجلد `/opt/outlets/deploy/fonts/`، ويقدّمها Caddy على المسار `/fonts/licensed/`.
+
+الملفات المطلوبة (woff2):
+
+```
+GraphikArabic-Light.woff2      (300)
+GraphikArabic-Regular.woff2    (400)
+GraphikArabic-Medium.woff2     (500)
+GraphikArabic-SemiBold.woff2   (600)
+GraphikArabic-Bold.woff2       (700)
+```
+
+انسخها إلى السيرفر من جهازك (أو بـ WinSCP إلى نفس المجلد):
+
+```
+scp GraphikArabic-*.woff2 root@77.216.204.73:/opt/outlets/deploy/fonts/
+```
+
+ثم على السيرفر:
+
+```
+chmod 644 /opt/outlets/deploy/fonts/*.woff2
+cd /opt/outlets/deploy && docker compose up -d caddy
+```
+
+إذا غابت الملفات يعرض الموقع خط IBM Plex Sans Arabic تلقائيًا، فلا يتعطل شيء. للتطوير على جهازك ضع نفس الملفات في `public/fonts/licensed/`.
+
 ## ملاحظات
 
 - المستودع عام، فالكود ظاهر للجميع. لا توجد في المستودع أي أسرار، فكلها في ملف `.env` على السيرفر فقط.
