@@ -14,6 +14,13 @@ const itemsTable = (items: Item[] = []) =>
     : "";
 
 const templates: Record<string, (v: Record<string, any>) => Rendered> = {
+  password_reset: (v) => ({
+    subject: "إعادة تعيين كلمة المرور",
+    text: `أهلًا ${v.name}،\nلتعيين كلمة مرور جديدة للوحة التحكم افتح الرابط التالي خلال ${v.minutes} دقيقة:\n${v.url}\nإذا لم تطلب ذلك فتجاهل هذه الرسالة، وكلمة مرورك الحالية تبقى كما هي.`,
+    html: wrap(
+      `<p>أهلًا ${esc(v.name)}،</p><p>لتعيين كلمة مرور جديدة للوحة التحكم اضغط الرابط التالي خلال ${esc(v.minutes)} دقيقة:</p><p><a href="${esc(v.url)}">تعيين كلمة مرور جديدة</a></p><p>إذا لم تطلب ذلك فتجاهل هذه الرسالة، وكلمة مرورك الحالية تبقى كما هي.</p>`,
+    ),
+  }),
   order_placed: (v) => {
     const pay = v.cod ? `الدفع عند الاستلام: ${v.total}` : `المبلغ المدفوع: ${v.total}`;
     return {

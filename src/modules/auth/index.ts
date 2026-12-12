@@ -7,7 +7,9 @@ import { hash, verify } from "@node-rs/argon2";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { platformDb, withStore } from "@/db/client";
 import { account, invitation, membership, session, store } from "@/db/schema";
-import { randomToken, sha256 } from "@/lib/crypto";
+import { randomToken, sha256, signToken, verifyToken } from "@/lib/crypto";
+import { allow, blocked, hit } from "@/lib/rate-limit";
+import { env } from "@/lib/env";
 import { generateTotpSecret, verifyTotp } from "@/lib/totp";
 import { AppError, forbidden } from "@/lib/errors";
 import { audit } from "../tenancy";
@@ -42,13 +44,26 @@ export async function addMember(storeId: string, accountId: string, role: Role, 
 
 export type LoginResult = { token: string; next: "done" | "totp" | "enroll_totp" };
 
-export async function login(email: string, password: string): Promise<LoginResult> {
+/** Failed sign-ins allowed per window, per email and per IP. */
+export const LOGIN_LIMITS = { perEmail: 8, perIp: 30, windowMs: 15 * 60_000 };
+/** Wrong authenticator codes allowed per sign-in before the session is dropped. */
+export const TOTP_MAX_ATTEMPTS = 5;
+
+const tooMany = () => new AppError("rate_limited", "محاولات كثيرة، انتظر 15 دقيقة ثم حاول مرة أخرى", 429);
+
+export async function login(email: string, password: string, meta: { ip?: string } = {}): Promise<LoginResult> {
   const db = platformDb();
-  const [a] = await db.select().from(account).where(eq(account.email, email.trim().toLowerCase()));
+  const normalized = email.trim().toLowerCase();
+  if (blocked(`login-email:${normalized}`, LOGIN_LIMITS.perEmail) || (meta.ip && blocked(`login-ip:${meta.ip}`, LOGIN_LIMITS.perIp))) throw tooMany();
+  const [a] = await db.select().from(account).where(eq(account.email, normalized));
   // Verify against a dummy hash when the account is missing to keep timing similar.
   dummyHash ??= hash("dummy-password-for-timing");
   const ok = a ? await verify(a.passwordHash, password) : (await verify(await dummyHash, password), false);
-  if (!a || !ok) throw new AppError("bad_credentials", "البريد أو كلمة المرور غير صحيحة", 401);
+  if (!a || !ok) {
+    hit(`login-email:${normalized}`, LOGIN_LIMITS.windowMs);
+    if (meta.ip) hit(`login-ip:${meta.ip}`, LOGIN_LIMITS.windowMs);
+    throw new AppError("bad_credentials", "البريد أو كلمة المرور غير صحيحة", 401);
+  }
 
   const memberships = await db.select().from(membership).where(eq(membership.accountId, a.id));
   const token = randomToken();
@@ -80,7 +95,15 @@ async function loadSession(token: string) {
 export async function verifyLoginTotp(token: string, code: string) {
   const row = await loadSession(token);
   if (!row || !row.account.totpSecret || !row.account.totpEnabledAt) throw new AppError("no_session", "انتهت الجلسة", 401);
-  if (!verifyTotp(row.account.totpSecret, code)) throw new AppError("bad_totp", "رمز التحقق غير صحيح", 401);
+  if (!verifyTotp(row.account.totpSecret, code)) {
+    // A 6-digit code must not be guessable: after a few misses the half-open session is dropped.
+    hit(`totp:${row.session.id}`, SESSION_TTL_MS);
+    if (blocked(`totp:${row.session.id}`, TOTP_MAX_ATTEMPTS)) {
+      await platformDb().delete(session).where(eq(session.id, row.session.id));
+      throw new AppError("no_session", "محاولات كثيرة، سجّل الدخول من جديد", 401);
+    }
+    throw new AppError("bad_totp", "رمز التحقق غير صحيح", 401);
+  }
   await platformDb().update(session).set({ mfaPassed: true }).where(eq(session.id, row.session.id));
 }
 
@@ -102,6 +125,53 @@ export async function confirmTotpEnrollment(token: string, code: string) {
   const db = platformDb();
   await db.update(account).set({ totpEnabledAt: new Date() }).where(eq(account.id, row.account.id));
   await db.update(session).set({ mfaPassed: true }).where(eq(session.id, row.session.id));
+}
+
+// ───────────────────────────── password reset ─────────────────────────────
+
+export const RESET_TTL_MS = 30 * 60_000;
+
+/**
+ * Reset links are signed and bound to the current password hash, so a link
+ * stops working once used (the hash changes) or when the password changes
+ * another way. Two-factor sign-in still applies after a reset.
+ */
+const resetBinding = (passwordHash: string) => sha256(passwordHash).slice(0, 16);
+
+/** Emails a reset link if the account exists. Returns nothing either way (no account probing). */
+export async function requestPasswordReset(email: string, meta: { ip?: string } = {}) {
+  const normalized = email.trim().toLowerCase();
+  if (!allow(`reset-email:${normalized}`, 3, 60 * 60_000)) return;
+  if (meta.ip && !allow(`reset-ip:${meta.ip}`, 10, 60 * 60_000)) return;
+  const [a] = await platformDb().select().from(account).where(eq(account.email, normalized));
+  if (!a) return;
+  const token = signToken({ k: "pwreset", a: a.id, b: resetBinding(a.passwordHash), exp: Date.now() + RESET_TTL_MS });
+  const url = `${env().PLATFORM_URL.replace(/\/+$/, "")}/admin/reset/${token}`;
+  const { sendDirect } = await import("../messaging");
+  await sendDirect({ channel: "email", to: a.email, template: "password_reset", vars: { name: a.name, url, minutes: RESET_TTL_MS / 60_000 } });
+}
+
+async function accountForReset(token: string) {
+  const p = verifyToken<{ k: string; a: string; b: string; exp: number }>(token);
+  if (!p || p.k !== "pwreset" || p.exp < Date.now()) return null;
+  const [a] = await platformDb().select().from(account).where(eq(account.id, p.a));
+  if (!a || resetBinding(a.passwordHash) !== p.b) return null;
+  return a;
+}
+
+export async function checkResetToken(token: string) {
+  const a = await accountForReset(token);
+  return a ? { email: a.email } : null;
+}
+
+/** Sets a new password and signs the account out everywhere. */
+export async function resetPassword(token: string, newPassword: string) {
+  const a = await accountForReset(token);
+  if (!a) throw new AppError("bad_reset", "الرابط غير صالح أو انتهت مدته، اطلب رابطًا جديدًا", 400);
+  if (newPassword.length < 10) throw new AppError("weak_password", "كلمة المرور يجب ألا تقل عن 10 أحرف");
+  const db = platformDb();
+  await db.update(account).set({ passwordHash: await hash(newPassword) }).where(eq(account.id, a.id));
+  await db.delete(session).where(eq(session.accountId, a.id));
 }
 
 export async function logout(token: string) {

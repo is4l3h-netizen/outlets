@@ -114,6 +114,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <header className="grid gap-3">
         <h1 className="page-title">الإعدادات</h1>
         <nav aria-label="أقسام الإعدادات" className="flex flex-wrap gap-2">
+          <a href="/admin/settings/store" className="btn-secondary min-h-9 py-1 text-sm">بيانات المتجر والسياسات</a>
           {SECTIONS.map((x) => <a key={x.id} href={`#${x.id}`} className="btn-secondary min-h-9 py-1 text-sm">{x.label}</a>)}
         </nav>
       </header>

@@ -1,13 +1,15 @@
 import { redirect } from "next/navigation";
 import { verifyLoginTotp } from "@/modules/auth";
 import { sessionToken } from "../_lib/session";
+import { AppError } from "@/lib/errors";
 
 async function verifyAction(form: FormData) {
   "use server";
   const token = await sessionToken();
   try {
     await verifyLoginTotp(token ?? "", String(form.get("code")).trim());
-  } catch {
+  } catch (e) {
+    if (e instanceof AppError && e.code === "no_session") redirect(`/admin/login?error=${encodeURIComponent(e.userMessage)}`);
     redirect("/admin/totp?error=1");
   }
   redirect("/admin");

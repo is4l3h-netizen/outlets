@@ -9,4 +9,6 @@ next-env.d.ts
 test-results/
 playwright-report/
 .ci-ca.crt
+deploy/rclone.conf
+deploy/backup.env
 .vitest/

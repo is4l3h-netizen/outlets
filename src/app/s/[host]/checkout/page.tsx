@@ -101,6 +101,11 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
           payLabel={q.hasDigital && !q.requiresShipping ? `ادفع واستلم الآن ${formatSar(q.totalHalalas)}` : `ادفع ${formatSar(q.totalHalalas)}`}
         />
       )}
+          <p className="text-center text-xs text-stone-600">
+            بإتمام الطلب فأنت توافق على{" "}
+            <Link href={await storePath("/policies/terms")} className="underline underline-offset-4">الشروط والأحكام</Link> و
+            <Link href={await storePath("/policies/returns")} className="underline underline-offset-4">سياسة الاسترجاع</Link>.
+          </p>
         </div>
       </div>
     </div>

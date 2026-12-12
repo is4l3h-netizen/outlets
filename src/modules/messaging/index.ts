@@ -116,3 +116,12 @@ export async function deliverMessage(storeId: string, messageId: string) {
     return true;
   });
 }
+
+/**
+ * Sends a platform message right away, outside any store (e.g. password reset).
+ * Not queued: the caller handles failure.
+ */
+export async function sendDirect(m: { channel: "email"; to: string; template: string; vars: Record<string, unknown> }) {
+  const rendered = renderTemplate(m.template, "ar", m.vars);
+  await driverFor("", m.channel).send({ channel: m.channel, to: m.to, ...rendered });
+}

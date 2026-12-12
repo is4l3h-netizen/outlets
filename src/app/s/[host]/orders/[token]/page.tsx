@@ -117,6 +117,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
         {order.status === "expired" && <p className="text-lg font-semibold">انتهت مدة حجز الطلب دون إتمام الدفع</p>}
         {(order.status === "refunded" || order.status === "partially_refunded") && <p className="text-lg font-semibold">تم استرداد {formatSar(order.refundedHalalas)}</p>}
         <p className="mt-2 text-sm text-stone-600">رقم الطلب {order.number} · {formatSar(order.totalHalalas)}</p>
+        {order.kind === "purchase" && ["paid", "partially_refunded", "refunded"].includes(order.status) && (
+          <p className="mt-3">
+            <a href={await storePath(`/orders/${token}/invoice`)} className="btn-secondary">عرض الفاتورة</a>
+          </p>
+        )}
       </div>
 
       {don && (
