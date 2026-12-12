@@ -258,3 +258,18 @@ describe("refunds", () => {
 });
 
 void deliverJobs;
+
+describe("sandbox never stands in for live keys", () => {
+  it("test keys use the sandbox, live keys always reach Moyasar", async () => {
+    const { providerFor, moyasarProvider } = await import("@/modules/payments");
+    expect(providerFor("moyasar", "test")).toBe(sandbox);
+    expect(providerFor("moyasar", "live")).toBe(moyasarProvider);
+  });
+
+  it("reports the store's payment mode", async () => {
+    const { paymentModeOf } = await import("@/modules/payments");
+    const S = await makeStore();
+    expect(await paymentModeOf(S.store.id)).toBe("test");
+    expect(await paymentModeOf(S.store.id, "tabby")).toBeNull();
+  });
+});
