@@ -45,6 +45,7 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   }
   // AI draft from the merchant's keywords (+ optional photo) → review → save with the photo attached.
   await openSection(page, "المنتجات");
+  await page.getByRole("link", { name: "منتج جديد" }).click();
   const png = await sharp({ create: { width: 800, height: 800, channels: 3, background: "#222" } }).png().toBuffer();
   await page.locator('input[name="aiImage"]').setInputFiles({ name: "abaya.png", mimeType: "image/png", buffer: png });
   await page.getByLabel("الكلمات المفتاحية").fill("مبخرة نحاسية، عود، بخور");
@@ -55,6 +56,17 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   await expect(page.getByLabel("الوصف")).toHaveValue(/• /);
   await page.getByLabel("السعر (ر.س شامل الضريبة)").fill("120");
   await page.getByRole("button", { name: "حفظ كمسودة" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "مبخرة نحاسية" })).toBeVisible();
+  // Edit page: change the price, add stock, publish; the list shows it.
+  await page.getByLabel("السعر", { exact: true }).fill("135");
+  await page.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(page.getByText("حُفظ الخيار")).toBeVisible();
+  await page.getByLabel("الكمية").fill("7");
+  await page.getByRole("button", { name: "إضافة", exact: true }).click();
+  await expect(page.getByText("حُدّث المخزون")).toBeVisible();
+  await page.getByRole("button", { name: "نشر في المتجر" }).click();
+  await expect(page.getByText("نُشر المنتج")).toBeVisible();
+  await openSection(page, "المنتجات");
   await expect(page.getByRole("link", { name: "مبخرة نحاسية" }).first()).toBeVisible();
 
   // The owner can enter the store's own AI key in settings.
