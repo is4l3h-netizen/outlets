@@ -79,7 +79,8 @@ export default async function ProductPage({ params }: Props) {
               <h1 className="text-[1.625rem] font-bold leading-snug sm:text-3xl">{product.title.ar}</h1>
             </div>
             <BuyBox
-              action={`${base}/checkout`}
+              base={base}
+              product={{ slug: product.slug, title: product.title.ar, image: product.images[0]?.renditions["w320.webp"] ? `${base}/media/${product.images[0].renditions["w320.webp"]}` : undefined }}
               digital={digital}
               optionLabel={product.options.length ? product.options.map((o) => o.ar).join(" / ") : null}
               variants={variants.map((v) => ({

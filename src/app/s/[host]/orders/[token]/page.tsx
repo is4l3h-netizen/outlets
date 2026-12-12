@@ -1,3 +1,4 @@
+import { ClearOrderedFromCart } from "../../cart/clear-cart";
 import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { storeForHost } from "@/app/_lib/storefront";
@@ -69,6 +70,9 @@ export default async function OrderPage({ params, searchParams }: Props) {
   return (
     <div className="mx-auto w-full max-w-2xl grid gap-5">
       {(pending || awaitingDelivery) && <meta httpEquiv="refresh" content="3" />}
+      {order.kind !== "donation" && (order.status === "paid" || order.status === "awaiting_cod") && (
+        <ClearOrderedFromCart variantIds={lines.map((l) => l.variantId).filter((x): x is string => Boolean(x))} />
+      )}
       {order.kind !== "donation" && (order.status === "paid" || order.status === "awaiting_cod") && (
         <TrackEvent
           once={`purchase-${order.id}`}
