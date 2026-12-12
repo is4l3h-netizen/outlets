@@ -119,7 +119,7 @@ export function ProductGrid({ products, initial, base }: { products: GridProduct
   );
 }
 
-function ProductCard({ p, initial, base, priority }: { p: GridProduct; initial: string; base: string; priority: boolean }) {
+export function ProductCard({ p, initial, base, priority }: { p: GridProduct; initial: string; base: string; priority: boolean }) {
   const onSale = p.compareAt !== null && p.compareAt > p.minPrice;
   const discount = onSale ? Math.round(((p.compareAt! - p.minPrice) / p.compareAt!) * 100) : 0;
   return (
