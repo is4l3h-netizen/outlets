@@ -111,3 +111,30 @@ a.card:hover, .card-link:hover { box-shadow: var(--shadow-raised); }
 .faq summary::after { content: "+"; @apply text-xl leading-none text-stone-400 transition; }
 .faq details[open] summary::after { content: "−"; }
 }
+
+@layer components {
+/* ───── bento & chips (storefront home) ───── */
+.bento {
+  @apply rounded-3xl border border-stone-200/80 bg-white;
+  box-shadow: var(--shadow-card);
+}
+.perk-icon {
+  @apply grid size-10 shrink-0 place-items-center rounded-2xl;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 9%, white);
+}
+.chip {
+  @apply inline-flex min-h-10 items-center whitespace-nowrap rounded-full border border-stone-200 bg-white px-4 text-sm font-medium text-stone-600 transition hover:border-stone-300 hover:text-stone-900;
+}
+.chip[aria-pressed="true"] { @apply border-transparent text-white; background: var(--brand); }
+.badge-on-image { @apply inline-flex items-center rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-stone-800 backdrop-blur; box-shadow: var(--shadow-card); }
+.badge-sale { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold text-stone-900; background: var(--accent); }
+}
+/* On phones the 3D form sits inside the welcome tile; from lg it becomes its own bento tile. */
+@media (width >= 64rem) {
+  .hero-3d {
+    @apply overflow-hidden rounded-3xl border border-stone-200/80;
+    background: color-mix(in srgb, var(--brand) 6%, white);
+    box-shadow: var(--shadow-card);
+  }
+}
