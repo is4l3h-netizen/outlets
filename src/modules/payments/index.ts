@@ -24,6 +24,7 @@ import { audit } from "../tenancy";
 import { moyasar } from "./moyasar";
 import type { ConnectionSecrets, PaymentProvider, ProviderState } from "./provider";
 import { sandbox } from "./sandbox";
+import { enqueueOrderEvent } from "../messaging/order-events";
 
 export { sandbox, moyasar as moyasarProvider };
 
@@ -277,6 +278,7 @@ async function markPaid(tx: Tx, storeId: string, o: typeof order.$inferSelect, s
   await recordTransition(tx, { storeId, machine: "order", entityId: o.id, from, to: "paid", reason: "payment_captured", source });
   // Side effects are jobs created in this same transaction: exactly once per paid transition.
   if (o.kind === "purchase") {
+    await enqueueOrderEvent(tx, storeId, o.id, "placed");
     const lines = await tx.select({ t: orderLine.productType }).from(orderLine).where(eq(orderLine.orderId, o.id));
     if (lines.some((l) => l.t === "digital")) {
       await enqueue(tx, QUEUES.deliverDigital, { storeId, orderId: o.id }, { singletonKey: `deliver:${o.id}` });
