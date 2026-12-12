@@ -91,7 +91,12 @@ export default async function OrderDetail({ params, searchParams }: { params: Pr
   const rates = canShip ? await shippingRates(ctx, o.id).catch(() => ({ provider: null, rates: [] })) : { provider: null, rates: [] };
   return (
     <div className="grid gap-5">
-      <h1 className="page-title">طلب رقم {o.number} <span className="badge align-middle">{STATUS_AR[o.status]}</span></h1>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="page-title">طلب رقم {o.number} <span className="badge align-middle">{STATUS_AR[o.status]}</span></h1>
+        {o.kind === "purchase" && ["paid", "partially_refunded", "refunded"].includes(o.status) && (
+          <a href={`/admin/orders/${o.id}/invoice`} className="btn-secondary min-h-9 py-1 text-sm">الفاتورة</a>
+        )}
+      </header>
       {error && <p role="alert" className="alert-error">{error}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <section className="card text-sm">
