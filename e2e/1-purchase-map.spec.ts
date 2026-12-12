@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const store = process.env.E2E_STORE ?? "http://demo.localhost:3000";
+const store = process.env.E2E_STORE ?? "http://localhost:3000/demo";
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 
 test.use({ geolocation: { latitude: 24.6911, longitude: 46.6853 }, permissions: ["geolocation"] });

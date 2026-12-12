@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { storeForHost, requestOrigin } from "@/app/_lib/storefront";
+import { storeForHost, storePath, requestOrigin } from "@/app/_lib/storefront";
 import { resumeOrder } from "@/modules/checkout";
 import { orderAccessToken } from "@/modules/fulfillment";
 import { startPayment } from "@/modules/payments";
@@ -16,7 +16,7 @@ export default async function Resume({ params }: { params: Promise<{ host: strin
   if (!r) notFound();
   const origin = await requestOrigin();
   const statusUrl = `/orders/${orderAccessToken(store.id, r.order.id)}`;
-  if (r.order.status !== "pending_payment") redirect(statusUrl);
+  if (r.order.status !== "pending_payment") redirect(await storePath(statusUrl));
   let target: string | null = null;
   let error: string | null = null;
   try {
@@ -28,7 +28,7 @@ export default async function Resume({ params }: { params: Promise<{ host: strin
   return (
     <div className="mx-auto w-full max-w-2xl card text-center">
       <p className="mb-4">{error}</p>
-      <Link className="btn-secondary" href="/">العودة للمتجر</Link>
+      <Link className="btn-secondary" href={await storePath("/")}>العودة للمتجر</Link>
     </div>
   );
 }

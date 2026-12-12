@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import type { CheckoutState, CodeState } from "./actions";
 import type { GeoAddress } from "@/modules/geo";
 import { AddressMap } from "./address-map";
+import { clientStoreBase } from "../client-base";
 
 type AddressFields = { shortAddress: string; city: string; district: string; details: string; buildingNumber: string; postCode: string; lat: string; lng: string };
 
@@ -67,7 +68,7 @@ export function CheckoutForm({ action, idempotencyKey, requiresShipping, hasDigi
   async function findShortAddress() {
     setLookup("loading");
     try {
-      const res = await fetch(`/geo/short?code=${encodeURIComponent(addr.shortAddress.replace(/\s/g, ""))}`);
+      const res = await fetch(`${clientStoreBase()}/geo/short?code=${encodeURIComponent(addr.shortAddress.replace(/\s/g, ""))}`);
       const body = (await res.json()) as { address: GeoAddress | null };
       if (!res.ok || !body.address) {
         setLookup(res.status === 404 ? "notfound" : "error");

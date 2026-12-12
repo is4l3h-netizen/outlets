@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { formatSar } from "@/lib/money";
-import { ProductImage } from "./product-image";
+import { Picture } from "./picture";
 
 export type GridProduct = {
   id: string;
@@ -33,7 +33,7 @@ const normalize = (s: string) =>
 const KIND_LABELS: Record<Kind, string> = { all: "الكل", physical: "منتجات", digital: "رقمية" };
 
 /** Products with search, a type filter and sorting. Search and filters appear only when there is enough to filter. */
-export function ProductGrid({ products, initial }: { products: GridProduct[]; initial: string }) {
+export function ProductGrid({ products, initial, base }: { products: GridProduct[]; initial: string; base: string }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [sort, setSort] = useState<Sort>("default");
@@ -110,7 +110,7 @@ export function ProductGrid({ products, initial }: { products: GridProduct[]; in
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
           {shown.map((p, i) => (
             <li key={p.id}>
-              <ProductCard p={p} initial={initial} priority={i < 2} />
+              <ProductCard p={p} initial={initial} base={base} priority={i < 2} />
             </li>
           ))}
         </ul>
@@ -119,14 +119,14 @@ export function ProductGrid({ products, initial }: { products: GridProduct[]; in
   );
 }
 
-function ProductCard({ p, initial, priority }: { p: GridProduct; initial: string; priority: boolean }) {
+function ProductCard({ p, initial, base, priority }: { p: GridProduct; initial: string; base: string; priority: boolean }) {
   const onSale = p.compareAt !== null && p.compareAt > p.minPrice;
   const discount = onSale ? Math.round(((p.compareAt! - p.minPrice) / p.compareAt!) * 100) : 0;
   return (
-    <Link href={`/p/${p.slug}`} className="card group flex h-full flex-col overflow-hidden p-0">
+    <Link href={`${base}/p/${p.slug}`} className="card group flex h-full flex-col overflow-hidden p-0">
       <div className="relative overflow-hidden [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.03]">
         {p.image?.renditions["w640.webp"] ? (
-          <ProductImage image={p.image} alt={p.title} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" priority={priority} />
+          <Picture image={p.image} alt={p.title} base={base} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" priority={priority} />
         ) : (
           <ImagePlaceholder type={p.type} initial={initial} />
         )}

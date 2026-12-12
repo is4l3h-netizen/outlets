@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+import { requestOrigin, storeBase, storeForHost } from "@/app/_lib/storefront";
 import { jsonLdScript, storeJsonLd } from "@/modules/seo";
 import { availableQty, listProducts } from "@/modules/catalog";
 import { listCampaigns } from "@/modules/donations";
@@ -9,6 +9,7 @@ import { Hero3D } from "./hero-3d";
 
 export default async function StoreHome({ params }: { params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
+  const base = await storeBase();
   if (store.kind === "charity") {
     const campaigns = (await listCampaigns(store.id)).filter((c) => ["sandbox_only", "pending_review", "live"].includes(c.status));
     return (
@@ -16,7 +17,7 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
         <h1 className="page-title">الحملات</h1>
         {campaigns.length === 0 && <p className="text-stone-500">لا توجد حملات حاليًا.</p>}
         {campaigns.map((c) => (
-          <Link key={c.id} href={`/c/${c.slug}`} className="card block hover:border-stone-400">
+          <Link key={c.id} href={`${base}/c/${c.slug}`} className="card block hover:border-stone-400">
             <h2 className="text-lg font-semibold">{c.title.ar}</h2>
             <p className="text-sm text-stone-600">{c.purpose}</p>
           </Link>
@@ -105,7 +106,7 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
             <p className="text-sm text-stone-500">عُد قريبًا لتشاهد ما أضفناه.</p>
           </div>
         ) : (
-          <ProductGrid products={grid} initial={initial} />
+          <ProductGrid products={grid} initial={initial} base={base} />
         )}
       </section>
       {seo.faq && seo.faq.length > 0 && (

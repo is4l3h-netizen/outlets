@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const store = process.env.E2E_STORE ?? "http://demo.localhost:3000";
+const store = process.env.E2E_STORE ?? "http://localhost:3000/demo";
 
 test("store home: bento welcome, perks and product grid, no critical a11y issues", async ({ page }) => {
   await page.goto(`${store}/`);

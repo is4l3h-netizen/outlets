@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
-import { storeForHost } from "@/app/_lib/storefront";
+import { storeForHost, storePath } from "@/app/_lib/storefront";
 import { quote, type Cart } from "@/modules/checkout";
 import { AppError } from "@/lib/errors";
 import { formatSar } from "@/lib/money";
@@ -32,7 +32,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
     return (
       <div className="mx-auto w-full max-w-2xl card text-center">
         <p className="mb-4">{e instanceof AppError ? e.userMessage : "السلة فارغة"}</p>
-        <Link href="/" className="btn-secondary">العودة للمتجر</Link>
+        <Link href={await storePath("/")} className="btn-secondary">العودة للمتجر</Link>
       </div>
     );
   }

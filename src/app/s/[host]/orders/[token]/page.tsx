@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { storeForHost } from "@/app/_lib/storefront";
 import { getOrder } from "@/modules/checkout";
 import { listAttempts, startPayment } from "@/modules/payments";
-import { requestOrigin } from "@/app/_lib/storefront";
+import { requestOrigin, storePath } from "@/app/_lib/storefront";
 import { AppError } from "@/lib/errors";
 import { listEntitlements, readOrderAccessToken, signDownload } from "@/modules/fulfillment";
 import { withStore } from "@/db/client";
@@ -23,7 +23,7 @@ async function downloadAction(host: string, token: string, entitlementId: string
   if (!access || access.storeId !== store.id) notFound();
   const ents = await listEntitlements(store.id, access.orderId);
   if (!ents.some((e) => e.e.id === entitlementId)) notFound();
-  redirect(`/d/${signDownload(store.id, entitlementId)}`);
+  redirect(await storePath(`/d/${signDownload(store.id, entitlementId)}`));
 }
 
 async function retryAction(host: string, token: string) {
@@ -36,7 +36,7 @@ async function retryAction(host: string, token: string) {
   try {
     target = (await startPayment(store.id, access.orderId, { successUrl: `${origin}/orders/${token}`, backUrl: `${origin}/orders/${token}` })).redirectUrl;
   } catch (e) {
-    redirect(`/orders/${token}?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر متابعة الدفع")}`);
+    redirect(`${origin}/orders/${token}?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر متابعة الدفع")}`);
   }
   redirect(target);
 }
