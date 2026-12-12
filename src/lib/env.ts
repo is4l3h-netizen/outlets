@@ -31,6 +31,12 @@ const schema = z.object({
   AI_DRIVER: z.enum(["fake", "live"]).default("fake"),
   /** AI drafts per store per calendar month. */
   AI_MONTHLY_LIMIT: z.coerce.number().int().default(200),
+  /** Outgoing email, e.g. smtps://user:pass@smtp.zoho.sa:465. Unset → messages go to STORAGE_DIR/outbox. */
+  SMTP_URL: z.string().optional(),
+  /** Sender address on a domain whose SPF/DKIM allow the SMTP provider, e.g. no-reply@outlets.sa. */
+  MAIL_FROM: z.string().optional(),
+  /** Sender name when a message has no store (the store's name is used otherwise). */
+  MAIL_FROM_NAME: z.string().default("Outlets"),
   NODE_ENV: z.string().default("development"),
 });
 
