@@ -204,6 +204,7 @@ export const jsonLdScript = (data: unknown) => JSON.stringify(data).replace(/</g
 
 // ───────────── robots.txt, sitemap.xml, llms.txt ─────────────
 
+/** robots.txt of a store on its own domain (crawlers only read robots.txt at a host's root). */
 export function robotsTxt(seo: StoreSeo, baseUrl: string) {
   const lines = ["User-agent: *", "Allow: /", ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`), ""];
   for (const bot of AI_CRAWLERS) {
@@ -213,6 +214,23 @@ export function robotsTxt(seo: StoreSeo, baseUrl: string) {
     lines.push("");
   }
   lines.push(`Sitemap: ${baseUrl}/sitemap.xml`);
+  return lines.join("\n") + "\n";
+}
+
+const PLATFORM_PRIVATE = ["/admin", "/api/", "/sandbox/", "/invite/"];
+
+/**
+ * robots.txt of the platform host, which serves stores at /<slug>: platform
+ * pages and every store's private pages are closed, stores that turned AI
+ * crawlers off are closed to them, and each store's sitemap is listed.
+ */
+export function platformRobotsTxt(platformUrl: string, stores: { slug: string; seo: StoreSeo }[]) {
+  const base = platformUrl.replace(/\/+$/, "");
+  const closed = [...PLATFORM_PRIVATE, ...PRIVATE_PATHS.map((p) => `/*${p}`)].map((p) => `Disallow: ${p}`);
+  const lines = ["User-agent: *", "Allow: /", ...closed, ""];
+  const noAi = stores.filter((s) => s.seo.allowAiCrawlers === false).map((s) => `Disallow: /${s.slug}/\nDisallow: /${s.slug}$`);
+  for (const bot of AI_CRAWLERS) lines.push(`User-agent: ${bot}`, "Allow: /", ...closed, ...noAi, "");
+  for (const s of stores) lines.push(`Sitemap: ${base}/${s.slug}/sitemap.xml`);
   return lines.join("\n") + "\n";
 }
 

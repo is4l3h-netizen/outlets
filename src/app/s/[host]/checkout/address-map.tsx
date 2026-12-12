@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { GeoAddress } from "@/modules/geo";
+import { clientStoreBase } from "../client-base";
 import type * as Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -33,7 +34,7 @@ export function AddressMap({ onResolve, focus }: Props) {
   async function resolve(lat: number, lng: number) {
     setStatus("resolving");
     try {
-      const res = await fetch(`/geo/reverse?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`);
+      const res = await fetch(`${clientStoreBase()}/geo/reverse?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`);
       if (res.status === 400) {
         setStatus("outside");
         return;

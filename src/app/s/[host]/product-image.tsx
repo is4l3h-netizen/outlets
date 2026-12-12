@@ -1,8 +1,11 @@
+import { storeBase } from "@/app/_lib/storefront";
+
 /** Responsive AVIF/WebP picture from the worker's renditions; fixed aspect ratio avoids layout shift. */
 type Img = { renditions: Record<string, string>; alt: { ar: string } } | undefined;
 
-export function ProductImage({ image, alt, sizes, priority }: { image: Img; alt: string; sizes: string; priority?: boolean }) {
-  const src = (k: string) => `/media/${image!.renditions[k]}`;
+export async function ProductImage({ image, alt, sizes, priority }: { image: Img; alt: string; sizes: string; priority?: boolean }) {
+  const base = await storeBase();
+  const src = (k: string) => `${base}/media/${image!.renditions[k]}`;
   if (!image || !image.renditions["w640.webp"]) {
     return <div className="aspect-square w-full bg-stone-100" aria-hidden />;
   }

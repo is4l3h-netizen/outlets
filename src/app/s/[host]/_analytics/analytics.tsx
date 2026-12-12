@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { clientStoreBase } from "../client-base";
 import { CONSENT_COOKIE, ga4Params, metaEvent, type AnalyticsEvent } from "@/modules/analytics/events";
 
 type W = Window & {
@@ -21,7 +22,8 @@ type W = Window & {
 const OPEN_EVENT = "ot:consent-open";
 
 function writeConsent(v: "1" | "0") {
-  document.cookie = `${CONSENT_COOKIE}=${v}; Path=/; Max-Age=${180 * 86400}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  // Scoped to the store: stores on the platform host share one origin.
+  document.cookie = `${CONSENT_COOKIE}=${v}; Path=${clientStoreBase() || "/"}; Max-Age=${180 * 86400}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
 }
 
 function addScript(src: string) {

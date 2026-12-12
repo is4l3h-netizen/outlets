@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+import { requestOrigin, storeBase, storeForHost } from "@/app/_lib/storefront";
 import { jsonLdScript, storeJsonLd } from "@/modules/seo";
 import { listProducts } from "@/modules/catalog";
 import { listCampaigns } from "@/modules/donations";
@@ -8,6 +8,7 @@ import { ProductImage } from "./product-image";
 
 export default async function StoreHome({ params }: { params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
+  const base = await storeBase();
   if (store.kind === "charity") {
     const campaigns = (await listCampaigns(store.id)).filter((c) => ["sandbox_only", "pending_review", "live"].includes(c.status));
     return (
@@ -15,7 +16,7 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
         <h1 className="page-title">الحملات</h1>
         {campaigns.length === 0 && <p className="text-stone-500">لا توجد حملات حاليًا.</p>}
         {campaigns.map((c) => (
-          <Link key={c.id} href={`/c/${c.slug}`} className="card block hover:border-stone-400">
+          <Link key={c.id} href={`${base}/c/${c.slug}`} className="card block hover:border-stone-400">
             <h2 className="text-lg font-semibold">{c.title.ar}</h2>
             <p className="text-sm text-stone-600">{c.purpose}</p>
           </Link>
@@ -40,7 +41,7 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
             const min = Math.min(...p.variants.map((v) => v.priceHalalas));
             const varies = p.variants.some((v) => v.priceHalalas !== min);
             return (
-              <Link key={p.id} href={`/p/${p.slug}`} className="card group block overflow-hidden p-0">
+              <Link key={p.id} href={`${base}/p/${p.slug}`} className="card group block overflow-hidden p-0">
                 <div className="overflow-hidden [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.03]">
                   <ProductImage image={p.images[0]} alt={p.title.ar} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" priority={i < 2} />
                 </div>

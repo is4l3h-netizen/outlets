@@ -68,19 +68,23 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   await page.getByRole("button", { name: "حفظ" }).click();
   await expect(page.getByText("تم الحفظ.")).toBeVisible();
 
-  // Node can't resolve *.localhost, so fetch the store files through the browser.
-  const host = "http://demo.localhost:3000";
+  // Stores live at <platform>/<slug>; crawlers read robots.txt at the host root.
+  const host = "http://localhost:3000/demo";
   const fetchText = async (url: string) => (await page.goto(url))!.text();
-  const robots = await fetchText(`${host}/robots.txt`);
+  const robots = await fetchText("http://localhost:3000/robots.txt");
   expect(robots).toContain("User-agent: GPTBot");
+  expect(robots).toContain("Disallow: /*/checkout");
   expect(robots).toContain(`Sitemap: ${host}/sitemap.xml`);
   const sitemap = await fetchText(`${host}/sitemap.xml`);
   const loc = sitemap.match(/<loc>([^<]*\/p\/[^<]+)<\/loc>/)?.[1];
   expect(loc).toBeTruthy();
   expect(await fetchText(`${host}/llms.txt`)).toContain("## المنتجات");
-  const html = await fetchText(loc!.replace(/^https?:\/\/[^/]+/, host));
+  expect(loc!.startsWith(`${host}/p/`)).toBe(true);
+  const html = await fetchText(loc!);
   expect(html).toContain('"@type":"Product"');
-  expect(html).toContain('rel="canonical"');
+  expect(html).toContain(`rel="canonical" href="${loc}"`);
+  // (Old-subdomain → path redirect is covered in test/routing.test.ts: locally both share
+  // localhost:3000, so Next turns the redirect into a relative one.)
   await page.goto("/admin");
 
   await page.getByRole("link", { name: "سجل التدقيق" }).click();

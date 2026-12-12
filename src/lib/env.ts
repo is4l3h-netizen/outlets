@@ -6,7 +6,7 @@ const schema = z.object({
   DATABASE_MIGRATOR_URL: z.string().default("postgres://postgres@localhost:5432/platform"),
   /** Base URL of the platform (dashboard + webhook receiver). */
   PLATFORM_URL: z.string().default("http://localhost:3000"),
-  /** Stores get <slug>.<ROOT_DOMAIN>. In dev, *.localhost resolves to 127.0.0.1. */
+  /** Stores are served at <PLATFORM_URL>/<slug>; the old <slug>.<ROOT_DOMAIN> subdomain redirects there. */
   ROOT_DOMAIN: z.string().default("localhost:3000"),
   /** 32-byte base64 master key for envelope encryption of provider secrets. */
   MASTER_KEY: z.string().default("ZGV2LW9ubHktbWFzdGVyLWtleS0zMi1ieXRlcyEhISE="),
