@@ -1,7 +1,7 @@
 /** Read models for the store dashboard; every function checks the caller's permission. */
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { platformDb, withStore } from "@/db/client";
-import { account, auditLog, membership, order, orderLine, paymentAttempt, paymentConnection, refund, stateTransition } from "@/db/schema";
+import { account, auditLog, membership, order, orderLine, paymentAttempt, paymentConnection, product, refund, stateTransition } from "@/db/schema";
 import { assertPermission } from "../auth";
 import type { Actor } from "../catalog";
 import { notFound } from "@/lib/errors";
@@ -19,7 +19,27 @@ export async function dashboardSummary(actor: Actor) {
       .from(order)
       .where(and(eq(order.status, "paid"), eq(order.fulfillmentStatus, "unfulfilled")));
     const [conn] = await tx.select({ mode: paymentConnection.mode }).from(paymentConnection);
-    return { paidToday: today!.n, revenueToday: today!.total, toFulfill: toFulfill!.n, paymentMode: conn?.mode ?? null };
+    // Paid sales per day for the last 7 days, in Riyadh time (oldest first, missing days filled with 0).
+    const days = await tx.execute<{ d: string; n: number; total: number }>(sql`
+      select to_char(g.d, 'YYYY-MM-DD') as d, coalesce(count(o.id), 0)::int as n, coalesce(sum(o.total_halalas), 0)::int as total
+      from generate_series((now() at time zone 'Asia/Riyadh')::date - 6, (now() at time zone 'Asia/Riyadh')::date, interval '1 day') g(d)
+      left join "order" o on (o.paid_at at time zone 'Asia/Riyadh')::date = g.d::date and o.status in ('paid', 'partially_refunded')
+      group by g.d order by g.d`);
+    const [products] = await tx
+      .select({
+        active: sql<number>`count(*) filter (where ${product.status} = 'active')::int`,
+        total: sql<number>`count(*)::int`,
+        noImage: sql<number>`count(*) filter (where ${product.status} = 'active' and not exists (select 1 from product_image i where i.product_id = ${product.id}))::int`,
+      })
+      .from(product);
+    return {
+      paidToday: today!.n,
+      revenueToday: today!.total,
+      toFulfill: toFulfill!.n,
+      paymentMode: conn?.mode ?? null,
+      last7: [...days].map((r) => ({ day: r.d, orders: Number(r.n), revenue: Number(r.total) })),
+      products: products!,
+    };
   });
 }
 

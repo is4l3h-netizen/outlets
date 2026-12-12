@@ -1,4 +1,4 @@
-import { NavLinks } from "@/app/_ui/nav-links";
+import { BottomNav, SideNav, type NavItem } from "../_ui/admin-nav";
 import { redirect } from "next/navigation";
 import { logout, switchStore } from "@/modules/auth";
 import { can, ROLE_LABELS } from "@/modules/auth/permissions";
@@ -20,40 +20,67 @@ async function logoutAction() {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
   const active = ctx.stores.find((s) => s.id === ctx.storeId)!;
-  const nav = [
-    { href: "/admin", label: "الرئيسية", show: true },
-    { href: "/admin/products", label: "المنتجات", show: active.kind === "commerce" && can(ctx.role, "catalog.read") },
-    { href: "/admin/campaigns", label: "الحملات", show: active.kind === "charity" && can(ctx.role, "campaigns.manage") },
-    { href: "/admin/seo", label: "الظهور في البحث", show: active.kind === "commerce" && can(ctx.role, "seo.manage") },
-    { href: "/admin/analytics", label: "التحليلات", show: active.kind === "commerce" && can(ctx.role, "marketing.manage") },
-    { href: "/admin/orders", label: active.kind === "charity" ? "التبرعات" : "الطلبات", show: can(ctx.role, "orders.read") },
-    { href: "/admin/team", label: "الفريق", show: can(ctx.role, "team.manage") },
-    { href: "/admin/settings", label: "الإعدادات", show: can(ctx.role, "payments.keys") },
-    { href: "/admin/audit", label: "سجل التدقيق", show: can(ctx.role, "audit.read") },
+  const commerce = active.kind === "commerce";
+  const nav: (NavItem & { show: boolean })[] = [
+    { href: "/admin", label: "الرئيسية", icon: "home", group: "main", show: true },
+    { href: "/admin/orders", label: commerce ? "الطلبات" : "التبرعات", icon: "receipt", group: "main", show: can(ctx.role, "orders.read") },
+    { href: "/admin/products", label: "المنتجات", icon: "box", group: "main", show: commerce && can(ctx.role, "catalog.read") },
+    { href: "/admin/campaigns", label: "الحملات", icon: "heart", group: "main", show: !commerce && can(ctx.role, "campaigns.manage") },
+    { href: "/admin/seo", label: "الظهور في البحث", icon: "search", group: "grow", show: commerce && can(ctx.role, "seo.manage") },
+    { href: "/admin/analytics", label: "التحليلات", icon: "chart", group: "grow", show: commerce && can(ctx.role, "marketing.manage") },
+    { href: "/admin/team", label: "الفريق", icon: "users", group: "manage", show: can(ctx.role, "team.manage") },
+    { href: "/admin/settings", label: "الإعدادات", icon: "settings", group: "manage", show: can(ctx.role, "payments.keys") },
+    { href: "/admin/audit", label: "سجل التدقيق", icon: "log", group: "manage", show: can(ctx.role, "audit.read") },
   ];
+  const items = nav.filter((n) => n.show).map(({ show: _s, ...n }) => n);
+  const storeSwitch = (
+    <form action={switchAction} className="grid gap-2">
+      <label className="sr-only" htmlFor="store-switch">المتجر</label>
+      <select id="store-switch" name="storeId" defaultValue={ctx.storeId} className="input min-h-11 font-semibold">
+        {ctx.stores.map((s) => (
+          <option key={s.id} value={s.id}>{s.name}</option>
+        ))}
+      </select>
+      {ctx.stores.length > 1 && <button className="btn-secondary min-h-10 py-1 text-sm">تبديل المتجر</button>}
+    </form>
+  );
+  const account = (
+    <div className="flex items-center justify-between gap-2">
+      <span className="badge">{ROLE_LABELS[ctx.role]}</span>
+      <form action={logoutAction}>
+        <button className="btn-ghost min-h-10 text-sm">تسجيل الخروج</button>
+      </form>
+    </div>
+  );
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto max-w-6xl px-4">
-          <div className="flex flex-wrap items-center gap-3 pt-3">
-            <form action={switchAction} className="flex items-center gap-2">
-              <label className="sr-only" htmlFor="store-switch">المتجر</label>
-              <select id="store-switch" name="storeId" defaultValue={ctx.storeId} className="min-h-10 rounded-xl border border-stone-300 bg-white px-3 font-semibold">
-                {ctx.stores.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-              {ctx.stores.length > 1 && <button className="btn-secondary min-h-10 py-1">تبديل</button>}
-            </form>
-            <span className="badge">{ROLE_LABELS[ctx.role]}</span>
-            <form action={logoutAction} className="ms-auto">
-              <button className="btn-ghost min-h-10 text-sm">خروج</button>
-            </form>
-          </div>
-          <NavLinks root="/admin" items={nav.filter((n) => n.show)} />
+    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-e border-stone-200 bg-white p-4 lg:flex">
+        <div className="flex items-center gap-2 px-1 pt-1">
+          <span aria-hidden className="grid size-8 place-items-center rounded-xl text-sm font-bold text-white" style={{ background: "var(--brand)" }}>
+            {active.name.trim().charAt(0)}
+          </span>
+          <span className="font-bold">لوحة التحكم</span>
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+        {storeSwitch}
+        <SideNav items={items} />
+        <div className="mt-auto border-t border-stone-100 pt-4">{account}</div>
+      </aside>
+      <div className="min-w-0">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-stone-200 bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
+          <span className="flex min-w-0 items-center gap-2 font-bold">
+            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-xl text-sm text-white" style={{ background: "var(--brand)" }}>
+              {active.name.trim().charAt(0)}
+            </span>
+            <span className="truncate">{active.name}</span>
+          </span>
+          <span className="badge shrink-0">{ROLE_LABELS[ctx.role]}</span>
+        </header>
+        <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+      </div>
+      <BottomNav items={items}>
+        {storeSwitch}
+        {account}
+      </BottomNav>
     </div>
   );
 }
