@@ -15,3 +15,11 @@ test("store home: bento welcome, perks and product grid, no critical a11y issues
   const r = await new AxeBuilder({ page }).analyze();
   expect(r.violations.filter((v) => ["critical", "serious"].includes(v.impact ?? "")).map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
+
+test("footer links to the store policies; default returns policy shows the 7-day right", async ({ page }) => {
+  await page.goto(`${store}/`);
+  await page.getByRole("navigation", { name: "سياسات المتجر" }).getByRole("link", { name: "سياسة الاستبدال والاسترجاع" }).click();
+  await expect(page).toHaveURL(/\/policies\/returns$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("سياسة الاستبدال والاسترجاع");
+  await expect(page.getByText(/خلال 7 أيام من تاريخ استلامه/)).toBeVisible();
+});
