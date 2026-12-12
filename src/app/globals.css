@@ -180,3 +180,11 @@ a.card:hover, .card-link:hover { box-shadow: var(--shadow-raised); }
 .option-chip:has(:checked) { @apply font-semibold; border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, white); box-shadow: inset 0 0 0 1px var(--brand); }
 .option-chip:has(:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 }
+
+@layer components {
+/* Checkout steps and choice tiles. */
+.step-title { @apply flex items-center gap-2.5 text-base font-semibold; }
+.step-num { font-variant-numeric: tabular-nums; @apply grid size-7 place-items-center rounded-full text-sm font-bold text-white; background: var(--brand); }
+.choice { @apply flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border border-stone-200 p-3.5 transition hover:border-stone-300; }
+.choice:has(:checked) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 6%, white); box-shadow: inset 0 0 0 1px var(--brand); }
+}
