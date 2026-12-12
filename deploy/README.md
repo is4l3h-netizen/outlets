@@ -116,7 +116,21 @@ docker run --rm -v outlets_storage:/data -v /var/backups/outlets:/backup busybox
 docker compose start web worker
 ```
 
-انسخ ملفات النسخ الاحتياطي خارج السيرفر من وقت لآخر، إلى جهازك أو إلى خدمة تخزين.
+## نسخة احتياطية خارج السيرفر (مشفّرة)
+
+النسخ اليومية في `/var/backups/outlets` تضيع إذا تعطل السيرفر نفسه. لذلك ارفع نسخة مشفّرة كل يوم إلى خدمة تخزين:
+
+1. أنشئ حساب Cloudflare (مجاني حتى 10 GB في R2)، ثم R2 ← Create bucket باسم مثل `outlets-backups`.
+2. من R2 ← Manage API tokens ← Create API token: صلاحية Object Read & Write على هذا الـ bucket فقط. احفظ Access Key ID وSecret Access Key ورابط الـ endpoint.
+3. على السيرفر:
+
+```
+sudo bash /opt/outlets/deploy/setup-offsite-backup.sh
+```
+
+يسألك عن القيم الأربع، ويصنع كلمة تشفير عشوائية، ثم يجرب نسخة كاملة ويرفعها. **احفظ كلمة التشفير التي يطبعها في مدير كلمات المرور**؛ بدونها لا تُفتح النسخ.
+
+بعدها كل نسخة يومية تُشفَّر (AES-256) وتُرفع تلقائيًا، وتبقى 30 يومًا هناك. لاسترجاع نسخة منها: نزّلها من R2 ثم `gpg -d db-….dump.gpg > db.dump` وأكمل خطوات الاسترجاع أعلاه.
 
 ## ملاحظات
 
