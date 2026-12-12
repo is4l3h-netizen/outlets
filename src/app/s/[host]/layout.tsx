@@ -4,6 +4,7 @@ import { requestOrigin, storeBase, storeForHost } from "@/app/_lib/storefront";
 import { cookies } from "next/headers";
 import { ConsentLink, StoreAnalytics } from "./_analytics/analytics";
 import { CONSENT_COOKIE } from "@/modules/analytics/events";
+import { POLICY_KINDS, POLICY_TITLES } from "@/modules/legal";
 
 export async function generateMetadata({ params }: { params: Promise<{ host: string }> }): Promise<Metadata> {
   const { store } = await storeForHost((await params).host);
@@ -57,9 +58,34 @@ export default async function StoreLayout({ children, params }: { children: Reac
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">{children}</main>
       <footer className="border-t border-stone-200 bg-white">
         <div className="mx-auto grid max-w-5xl gap-1 px-4 py-6 text-center text-xs text-stone-600">
-          <p className="font-semibold text-stone-700">{store.name.ar}</p>
+          <p className="font-semibold text-stone-700">{store.legal.legalName || store.name.ar}</p>
+          <nav aria-label="سياسات المتجر" className="my-1 flex flex-wrap justify-center gap-x-4 gap-y-1">
+            {POLICY_KINDS.map((k) => (
+              <Link key={k} href={`${base}/policies/${k}`} className="inline-flex min-h-8 items-center underline-offset-4 hover:underline">
+                {POLICY_TITLES[k]}
+              </Link>
+            ))}
+          </nav>
+          {store.legal.crNumber && (
+            <p className="num">
+              {store.legal.crKind === "freelance" ? "وثيقة العمل الحر" : "السجل التجاري"}: {store.legal.crNumber}
+              {store.vatNumber && <> · الرقم الضريبي: {store.vatNumber}</>}
+            </p>
+          )}
+          {!store.legal.crNumber && store.vatNumber && <p className="num">الرقم الضريبي: {store.vatNumber}</p>}
+          {store.legal.address && <p>{store.legal.address}</p>}
+          {(store.legal.phone || store.legal.email) && (
+            <p className="flex flex-wrap justify-center gap-x-3">
+              {store.legal.phone && <a href={`tel:${store.legal.phone.replace(/[\s-]/g, "")}`} dir="ltr" className="num">{store.legal.phone}</a>}
+              {store.legal.email && <a href={`mailto:${store.legal.email}`} dir="ltr">{store.legal.email}</a>}
+            </p>
+          )}
+          {store.legal.businessCenterUrl && (
+            <p>
+              <a href={store.legal.businessCenterUrl} rel="noopener" target="_blank" className="underline underline-offset-4">موثّق في المركز السعودي للأعمال</a>
+            </p>
+          )}
           <p>الأسعار شاملة ضريبة القيمة المضافة · الدفع بمدى والبطاقات وApple Pay</p>
-          {store.vatNumber && <p className="num">الرقم الضريبي: {store.vatNumber}</p>}
           {measured && <p><ConsentLink /></p>}
         </div>
       </footer>

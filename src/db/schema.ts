@@ -54,8 +54,28 @@ export const store = pgTable("store", {
   cod: jsonb("cod").$type<CodSettings>().notNull().default({ enabled: false, feeHalalas: 0, maxHalalas: 200000 }),
   /** Measurement IDs (GA4, Meta Pixel). Scripts load only after the visitor consents. */
   analytics: jsonb("analytics").$type<StoreAnalytics>().notNull().default({}),
+  /** Identity the e-commerce law requires on the storefront (CR, address, contact). */
+  legal: jsonb("legal").$type<StoreLegal>().notNull().default({}),
+  /** Store policies (returns, shipping, privacy, terms); empty → the platform's default text. */
+  policies: jsonb("policies").$type<StorePolicies>().notNull().default({}),
   createdAt: createdAt(),
 });
+
+export type StoreLegal = {
+  /** Registered name of the business (may differ from the store name). */
+  legalName?: string;
+  /** Commercial registration (السجل التجاري) or freelance document (وثيقة العمل الحر) number. */
+  crNumber?: string;
+  crKind?: "cr" | "freelance";
+  /** Saudi Business Center e-commerce authentication (توثيق) page. */
+  businessCenterUrl?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+};
+
+export type PolicyKind = "returns" | "shipping" | "privacy" | "terms";
+export type StorePolicies = Partial<Record<PolicyKind, string>>;
 
 export type StoreAnalytics = { ga4Id?: string; metaPixelId?: string };
 

@@ -71,6 +71,13 @@
       "when": 1796513729612,
       "tag": "0009_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797099144501,
+      "tag": "0010_store_legal",
+      "breakpoints": true
     }
   ]
 }
