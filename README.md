@@ -90,8 +90,8 @@ pnpm worker                     # العامل الخلفي (عملية ثاني
 ```
 
 - لوحة التحكم: http://localhost:3000/admin — `owner@demo.test` / `demo-password-123` (يُطلب إعداد TOTP أول مرة)
-- المتجر: http://demo.localhost:3000
-- الجمعية: http://charity-demo.localhost:3000/c/water
+- المتجر: http://localhost:3000/demo
+- الجمعية: http://localhost:3000/charity-demo/c/water
 
 أو بـ Docker: `docker compose up --build` (بعد إنشاء `.env`).
 

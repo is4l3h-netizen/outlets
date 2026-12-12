@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-const store = process.env.E2E_STORE ?? "http://demo.localhost:3000";
+const store = process.env.E2E_STORE ?? "http://localhost:3000/demo";
 const outbox = path.resolve(process.env.STORAGE_DIR ?? "./.storage", "outbox");
 
 /** Reads the newest code sent to this phone from the dev outbox (no WhatsApp/SMS keys in dev). */
@@ -19,7 +19,7 @@ async function latestCode(to: string, after: number) {
 }
 
 test("customer signs in with a WhatsApp code and sees their orders", async ({ page }) => {
-  await page.goto(`${store}/`);
+  await page.goto(store);
   await page.getByRole("link", { name: "حسابي" }).click();
   await expect(page.getByRole("heading", { name: "تسجيل الدخول" })).toBeVisible();
   const started = Date.now() - 1000;

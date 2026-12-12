@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+import { requestOrigin, storeBase, storeForHost } from "@/app/_lib/storefront";
 import { jsonLdScript, productJsonLd } from "@/modules/seo";
 import { availableQty, getProductBySlug } from "@/modules/catalog";
 import { TrackEvent } from "../../_analytics/analytics";
@@ -19,14 +19,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!product) return { title: "غير موجود", robots: { index: false } };
   const title = product.seo.title || product.title.ar;
   const description = product.seo.description || product.description.ar.replace(/\s+/g, " ").slice(0, 160) || undefined;
+  const origin = await requestOrigin();
   const image = imageUrl(product.images[0]);
   return {
     // A complete SEO title is used as is; a bare product name gets the store name appended.
     title: product.seo.title ? { absolute: title } : title,
     description,
     keywords: product.seo.keywords || undefined,
-    alternates: { canonical: `/p/${product.slug}` },
-    openGraph: { title, description, type: "website", url: `/p/${product.slug}`, images: image ? [{ url: image, width: 1080, height: 1080, alt: product.images[0]!.alt.ar || product.title.ar }] : undefined },
+    alternates: { canonical: `${origin}/p/${product.slug}` },
+    openGraph: { title, description, type: "website", url: `${origin}/p/${product.slug}`, images: image ? [{ url: `${origin}${image}`, width: 1080, height: 1080, alt: product.images[0]!.alt.ar || product.title.ar }] : undefined },
     twitter: { card: image ? "summary_large_image" : "summary", title, description },
   };
 }
@@ -40,6 +41,7 @@ export default async function ProductPage({ params }: Props) {
   const first = variants.find((v) => v.available > 0) ?? variants[0]!;
   const soldOut = variants.every((v) => v.available <= 0);
   const origin = await requestOrigin();
+  const base = await storeBase();
   const url = `${origin}/p/${product.slug}`;
   const img = imageUrl(product.images[0]);
   const ld = productJsonLd(product, store, url, img ? `${origin}${img}` : undefined);
@@ -49,7 +51,7 @@ export default async function ProductPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(ld) }} />
       <TrackEvent event={{ name: "view_item", currency: store.currency, valueHalalas: first.priceHalalas, items: [{ id: first.sku ?? first.id, name: product.title.ar, priceHalalas: first.priceHalalas, quantity: 1 }] }} />
       <nav aria-label="مسار التنقل" className="-mb-4 text-sm text-stone-500">
-        <Link href="/" className="hover:text-stone-900">{store.name.ar}</Link>
+        <Link href={base || "/"} className="hover:text-stone-900">{store.name.ar}</Link>
         <span aria-hidden className="mx-2">/</span>
         <span className="text-stone-700">{product.title.ar}</span>
       </nav>
@@ -63,7 +65,7 @@ export default async function ProductPage({ params }: Props) {
             <p className="price text-2xl">{formatSar(first.priceHalalas)}</p>
             <p className="text-sm text-stone-500">شامل ضريبة القيمة المضافة</p>
           </div>
-          <form action="/checkout" method="get" className="grid gap-4">
+          <form action={`${base}/checkout`} method="get" className="grid gap-4">
             {product.options.length > 0 && (
               <fieldset>
                 <legend className="label">{product.options.map((o) => o.ar).join(" / ")}</legend>

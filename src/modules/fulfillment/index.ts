@@ -11,7 +11,6 @@ import { env } from "@/lib/env";
 import { recordTransition } from "@/lib/state";
 import { queueMessage } from "../messaging";
 import { storage, assertKeyInStore } from "../storage";
-import { subdomainFor } from "../tenancy";
 
 export const DOWNLOAD_LINK_TTL_MS = 15 * 60_000;
 export const ORDER_ACCESS_TTL_MS = 30 * 24 * 3600_000;
@@ -27,9 +26,9 @@ export function readOrderAccessToken(token: string): { storeId: string; orderId:
   return { storeId: p.s, orderId: p.o };
 }
 
+/** Public URL of a store on the platform host: <PLATFORM_URL>/<slug>. */
 export function storeBaseUrl(slug: string) {
-  const proto = env().PLATFORM_URL.startsWith("https") ? "https" : "http";
-  return `${proto}://${subdomainFor(slug)}`;
+  return `${env().PLATFORM_URL.replace(/\/+$/, "")}/${slug}`;
 }
 
 /**
