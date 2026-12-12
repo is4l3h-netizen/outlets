@@ -88,38 +88,202 @@ export async function createProduct(actor: Actor, raw: ProductInput) {
   });
 }
 
+// ───────────────────────────── editing ─────────────────────────────
+
+/** PostgreSQL error code, whether raw or wrapped by Drizzle. */
+const pgCode = (e: unknown) => {
+  const x = e as { code?: string; cause?: { code?: string } };
+  return x?.cause?.code ?? x?.code;
+};
+
+export const productPatch = z.object({
+  title: i18n.optional(),
+  description: z.object({ ar: z.string(), en: z.string().optional() }).optional(),
+  slug: z.string().regex(/^[a-z0-9-]+$/).optional(),
+  options: z.array(i18n).max(3).optional(),
+});
+export type ProductPatch = z.input<typeof productPatch>;
+
+/** Edits a product's text, link or option names. Search fields have their own form (modules/seo). */
+export async function updateProduct(actor: Actor, productId: string, raw: ProductPatch) {
+  assertPermission(actor, "catalog.write");
+  const patch = productPatch.parse(raw);
+  try {
+    return await withStore(actor.storeId, async (tx) => {
+      const [p] = await tx.select().from(product).where(eq(product.id, productId)).for("update");
+      if (!p) throw notFound("المنتج");
+      if (patch.options && patch.options.length !== p.options.length) {
+        throw new AppError("bad_options", "لا يمكن تغيير عدد الخيارات بعد إنشاء المنتج، عدّل أسماءها فقط");
+      }
+      const [row] = await tx
+        .update(product)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(product.id, productId))
+        .returning();
+      await audit(tx, actor.storeId, actor.accountId, "product.updated", productId, { fields: Object.keys(patch) });
+      return row!;
+    });
+  } catch (e) {
+    if (pgCode(e) === "23505") throw new AppError("slug_taken", "رابط المنتج مستخدم لمنتج آخر");
+    throw e;
+  }
+}
+
+/** One product with everything the edit page needs (any status). */
+export async function getProductForEdit(storeId: string, productId: string) {
+  return withStore(storeId, async (tx) => {
+    const [p] = await tx.select().from(product).where(eq(product.id, productId));
+    if (!p) return null;
+    const variants = await tx.select().from(productVariant).where(eq(productVariant.productId, p.id)).orderBy(asc(productVariant.createdAt));
+    const images = await tx.select().from(productImage).where(eq(productImage.productId, p.id)).orderBy(asc(productImage.position));
+    const files = await tx
+      .select({ id: digitalAsset.id, filename: digitalAsset.filename, sizeBytes: digitalAsset.sizeBytes })
+      .from(digitalAsset)
+      .where(eq(digitalAsset.productId, p.id));
+    return { ...p, variants, images, files };
+  });
+}
+
+/**
+ * Adds to (or takes from) a variant's stock atomically, e.g. +10 for a delivery,
+ * -1 for a damaged item. Stock already held by open orders cannot be removed.
+ */
+export async function adjustStock(actor: Actor, variantId: string, delta: number, reason = "") {
+  assertPermission(actor, "catalog.write");
+  if (!Number.isInteger(delta) || delta === 0) throw new AppError("bad_delta", "أدخل عددًا صحيحًا غير صفري");
+  return withStore(actor.storeId, async (tx) => {
+    const [v] = await tx.select().from(productVariant).where(eq(productVariant.id, variantId)).for("update");
+    if (!v) throw notFound("المتغير");
+    if (!v.trackInventory) throw new AppError("not_tracked", "هذا المنتج لا يتتبع المخزون");
+    const next = v.stockOnHand + delta;
+    if (next < v.stockReserved) {
+      throw new AppError("below_reserved", `لا يمكن أن يقل المخزون عن ${v.stockReserved} محجوزة لطلبات مفتوحة`);
+    }
+    const [row] = await tx.update(productVariant).set({ stockOnHand: next }).where(eq(productVariant.id, v.id)).returning();
+    await audit(tx, actor.storeId, actor.accountId, "stock.adjusted", v.id, { delta, from: v.stockOnHand, to: next, reason });
+    return row!;
+  });
+}
+
+/** Removes a variant that no order refers to; one with orders must stay (archive the product instead). */
+export async function deleteVariant(actor: Actor, variantId: string) {
+  assertPermission(actor, "catalog.write");
+  try {
+    return await withStore(actor.storeId, async (tx) => {
+      const [v] = await tx.select().from(productVariant).where(eq(productVariant.id, variantId)).for("update");
+      if (!v) throw notFound("المتغير");
+      const siblings = await tx.select({ id: productVariant.id }).from(productVariant).where(eq(productVariant.productId, v.productId));
+      if (siblings.length <= 1) throw new AppError("last_variant", "للمنتج متغير واحد على الأقل");
+      await tx.delete(productVariant).where(eq(productVariant.id, v.id));
+      await audit(tx, actor.storeId, actor.accountId, "variant.deleted", v.id, { sku: v.sku });
+    });
+  } catch (e) {
+    if (pgCode(e) === "23503") throw new AppError("variant_in_orders", "هذا المتغير في طلبات سابقة فلا يُحذف؛ اجعل مخزونه صفرًا أو أرشف المنتج");
+    throw e;
+  }
+}
+
+/** Removes an image and its files. */
+export async function removeProductImage(actor: Actor, imageId: string) {
+  assertPermission(actor, "catalog.write");
+  const img = await withStore(actor.storeId, async (tx) => {
+    const [img] = await tx.delete(productImage).where(eq(productImage.id, imageId)).returning();
+    if (!img) throw notFound("الصورة");
+    await tx.update(product).set({ updatedAt: new Date() }).where(eq(product.id, img.productId));
+    await audit(tx, actor.storeId, actor.accountId, "image.removed", img.productId, { imageId });
+    return img;
+  });
+  for (const key of [img.originalKey, ...Object.values(img.renditions)]) {
+    await storage().delete("public", key).catch(() => {});
+  }
+}
+
+/** Sets the image order; the first image is the main one. */
+export async function reorderProductImages(actor: Actor, productId: string, imageIds: string[]) {
+  assertPermission(actor, "catalog.write");
+  return withStore(actor.storeId, async (tx) => {
+    const imgs = await tx.select({ id: productImage.id }).from(productImage).where(eq(productImage.productId, productId));
+    const have = new Set(imgs.map((i) => i.id));
+    if (imageIds.length !== have.size || !imageIds.every((id) => have.has(id))) throw new AppError("bad_order", "قائمة الصور لا تطابق صور المنتج");
+    for (const [i, id] of imageIds.entries()) await tx.update(productImage).set({ position: i }).where(eq(productImage.id, id));
+    await tx.update(product).set({ updatedAt: new Date() }).where(eq(product.id, productId));
+  });
+}
+
 export async function upsertVariant(
   actor: Actor,
   productId: string,
-  v: { id?: string; sku: string; optionValues?: string[]; priceHalalas: number; stockOnHand?: number },
+  v: {
+    id?: string;
+    sku: string;
+    optionValues?: string[];
+    priceHalalas: number;
+    /** "Was" price shown struck through; null clears it. */
+    compareAtHalalas?: number | null;
+    stockOnHand?: number;
+    weightGrams?: number | null;
+  },
 ) {
   assertPermission(actor, "catalog.write");
-  return withStore(actor.storeId, async (tx) => {
-    const [p] = await tx.select().from(product).where(eq(product.id, productId));
-    if (!p) throw notFound("المنتج");
-    if (v.id) {
-      const [row] = await tx
-        .update(productVariant)
-        .set({ sku: v.sku, priceHalalas: v.priceHalalas, optionValues: v.optionValues ?? [], ...(v.stockOnHand != null ? { stockOnHand: v.stockOnHand } : {}) })
-        .where(and(eq(productVariant.id, v.id), eq(productVariant.productId, productId)))
-        .returning();
-      if (!row) throw notFound("المتغير");
-      return row;
-    }
-    const [row] = await tx
-      .insert(productVariant)
-      .values({
-        storeId: actor.storeId,
-        productId,
-        sku: v.sku,
-        optionValues: v.optionValues ?? [],
-        priceHalalas: v.priceHalalas,
-        trackInventory: p.type === "physical",
-        stockOnHand: p.type === "physical" ? (v.stockOnHand ?? 0) : 0,
-      })
-      .returning();
-    return row!;
-  });
+  if (!Number.isInteger(v.priceHalalas) || v.priceHalalas < 0) throw new AppError("bad_price", "السعر غير صحيح");
+  if (v.compareAtHalalas != null && v.compareAtHalalas <= v.priceHalalas) {
+    throw new AppError("bad_compare_at", "السعر قبل الخصم يجب أن يكون أعلى من السعر الحالي");
+  }
+  if (v.stockOnHand != null && (!Number.isInteger(v.stockOnHand) || v.stockOnHand < 0)) throw new AppError("bad_stock", "المخزون غير صحيح");
+  try {
+    return await withStore(actor.storeId, async (tx) => {
+      const [p] = await tx.select().from(product).where(eq(product.id, productId));
+      if (!p) throw notFound("المنتج");
+      if ((v.optionValues ?? []).length !== p.options.length) {
+        throw new AppError("bad_variant", "عدد قيم الخيارات في المتغير لا يطابق خيارات المنتج");
+      }
+      const extra = {
+        ...(v.compareAtHalalas !== undefined ? { compareAtHalalas: v.compareAtHalalas } : {}),
+        ...(v.weightGrams !== undefined ? { weightGrams: v.weightGrams } : {}),
+      };
+      let row;
+      if (v.id) {
+        const [cur] = await tx
+          .select()
+          .from(productVariant)
+          .where(and(eq(productVariant.id, v.id), eq(productVariant.productId, productId)))
+          .for("update");
+        if (!cur) throw notFound("المتغير");
+        if (v.stockOnHand != null && cur.trackInventory && v.stockOnHand < cur.stockReserved) {
+          throw new AppError("below_reserved", `لا يمكن أن يقل المخزون عن ${cur.stockReserved} محجوزة لطلبات مفتوحة`);
+        }
+        [row] = await tx
+          .update(productVariant)
+          .set({ sku: v.sku, priceHalalas: v.priceHalalas, optionValues: v.optionValues ?? [], ...extra, ...(v.stockOnHand != null && cur.trackInventory ? { stockOnHand: v.stockOnHand } : {}) })
+          .where(eq(productVariant.id, v.id))
+          .returning();
+        await audit(tx, actor.storeId, actor.accountId, "variant.updated", v.id, {
+          price: [cur.priceHalalas, v.priceHalalas],
+          ...(v.stockOnHand != null ? { stock: [cur.stockOnHand, v.stockOnHand] } : {}),
+        });
+      } else {
+        [row] = await tx
+          .insert(productVariant)
+          .values({
+            storeId: actor.storeId,
+            productId,
+            sku: v.sku,
+            optionValues: v.optionValues ?? [],
+            priceHalalas: v.priceHalalas,
+            ...extra,
+            trackInventory: p.type === "physical",
+            stockOnHand: p.type === "physical" ? (v.stockOnHand ?? 0) : 0,
+          })
+          .returning();
+        await audit(tx, actor.storeId, actor.accountId, "variant.created", row!.id, { sku: v.sku });
+      }
+      await tx.update(product).set({ updatedAt: new Date() }).where(eq(product.id, productId));
+      return row!;
+    });
+  } catch (e) {
+    if (pgCode(e) === "23505") throw new AppError("sku_taken", "رمز المنتج (SKU) مستخدم لمتغير آخر");
+    throw e;
+  }
 }
 
 export async function setProductStatus(actor: Actor, productId: string, status: "draft" | "active" | "archived") {

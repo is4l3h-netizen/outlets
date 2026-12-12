@@ -3,7 +3,7 @@
  * (digital products, charity documents). Every key starts with "<storeId>/".
  * Local-disk driver for development and tests; an S3/R2 driver implements the same interface.
  */
-import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { env } from "@/lib/env";
 
@@ -13,6 +13,8 @@ export interface ObjectStorage {
   put(bucket: Bucket, key: string, data: Buffer, contentType: string): Promise<void>;
   get(bucket: Bucket, key: string): Promise<Buffer>;
   exists(bucket: Bucket, key: string): Promise<boolean>;
+  /** Removes an object; missing objects are not an error. */
+  delete(bucket: Bucket, key: string): Promise<void>;
 }
 
 function safePath(bucket: Bucket, key: string) {
@@ -34,6 +36,9 @@ export const localStorage: ObjectStorage = {
       () => true,
       () => false,
     );
+  },
+  async delete(bucket, key) {
+    await rm(safePath(bucket, key), { force: true });
   },
 };
 

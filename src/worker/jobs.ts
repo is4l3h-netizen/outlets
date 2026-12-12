@@ -7,6 +7,7 @@ import { processImage } from "@/modules/catalog";
 import { sweepCampaigns, issueReceipt } from "@/modules/donations";
 import { deliverDigital } from "@/modules/fulfillment";
 import { deliverMessage } from "@/modules/messaging";
+import { queueOrderMessages, type OrderEvent } from "@/modules/messaging/order-events";
 import { resolveAttempt } from "@/modules/payments";
 import { pollShipments } from "@/modules/shipping";
 import { otpFallback } from "@/modules/otp";
@@ -15,8 +16,12 @@ export const handlers = {
   "expire-reservation": async (d: { storeId: string; orderId: string }) => expireOrder(d.storeId, d.orderId),
   "resolve-payment": async (d: { storeId: string; attemptId: string }) => resolveAttempt(d.storeId, d.attemptId),
   "deliver-digital": async (d: { storeId: string; orderId: string }) => deliverDigital(d.storeId, d.orderId),
-  "send-message": async (d: { storeId: string; kind: "outbound" | "donation_receipt"; messageId?: string; orderId?: string }) =>
-    d.kind === "outbound" ? deliverMessage(d.storeId, d.messageId!) : issueReceipt(d.storeId, d.orderId!),
+  "send-message": async (d: { storeId: string; kind: "outbound" | "donation_receipt" | "order_event"; messageId?: string; orderId?: string; event?: OrderEvent }) =>
+    d.kind === "outbound"
+      ? deliverMessage(d.storeId, d.messageId!)
+      : d.kind === "order_event"
+        ? queueOrderMessages(d.storeId, d.orderId!, d.event!)
+        : issueReceipt(d.storeId, d.orderId!),
   "process-image": async (d: { storeId: string; imageId: string }) => processImage(d.storeId, d.imageId),
   "otp-fallback": async (d: { storeId: string; challengeId: string }) => otpFallback(d.storeId, d.challengeId),
   sweep: async () => {

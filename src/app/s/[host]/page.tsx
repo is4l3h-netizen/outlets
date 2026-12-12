@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { requestOrigin, storeBase, storeForHost } from "@/app/_lib/storefront";
 import { jsonLdScript, storeJsonLd } from "@/modules/seo";
-import { availableQty, listProducts } from "@/modules/catalog";
+import { listProducts } from "@/modules/catalog";
 import { listCampaigns } from "@/modules/donations";
 import { formatSar } from "@/lib/money";
-import { ProductGrid, type GridProduct } from "./product-grid";
-import { Hero3D } from "./hero-3d";
+import { ProductGrid } from "./product-grid";
+import { toGridProduct } from "./grid-data";
+import { PerkIcon, type PerkName } from "./perk-icon";
+
+type Perk = { icon: PerkName; title: string; text: string };
+import { Hero3D } from "@/app/_ui/generative-3d";
 
 export default async function StoreHome({ params }: { params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
@@ -31,22 +35,7 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
   const name = store.name.ar;
   const initial = name.trim().charAt(0);
 
-  const grid: GridProduct[] = products.map((p) => {
-    const prices = p.variants.map((v) => v.priceHalalas);
-    const minPrice = prices.length ? Math.min(...prices) : 0;
-    const compare = p.variants.filter((v) => v.priceHalalas === minPrice).map((v) => v.compareAtHalalas ?? 0);
-    return {
-      id: p.id,
-      slug: p.slug,
-      title: p.title.ar,
-      type: p.type,
-      minPrice,
-      compareAt: compare.length && Math.max(...compare) > minPrice ? Math.max(...compare) : null,
-      priceVaries: prices.some((x) => x !== minPrice),
-      soldOut: p.type === "physical" && p.variants.every((v) => availableQty(v) <= 0),
-      image: p.images[0],
-    };
-  });
+  const grid = products.map(toGridProduct);
 
   const hasPhysical = grid.some((p) => p.type === "physical");
   const hasDigital = grid.some((p) => p.type === "digital");
@@ -126,19 +115,3 @@ export default async function StoreHome({ params }: { params: Promise<{ host: st
   );
 }
 
-type Perk = { icon: "truck" | "download" | "card" | "cash" | "receipt"; title: string; text: string };
-
-function PerkIcon({ name }: { name: Perk["icon"] }) {
-  const paths: Record<Perk["icon"], React.ReactNode> = {
-    truck: <><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" strokeLinejoin="round" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
-    download: <><path d="M12 4v11m-4-4 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" /><path d="M5 19h14" strokeLinecap="round" /></>,
-    card: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M7 15h3" strokeLinecap="round" /></>,
-    cash: <><rect x="3" y="6" width="18" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></>,
-    receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" strokeLinejoin="round" /><path d="M9 8h6M9 12h6" strokeLinecap="round" /></>,
-  };
-  return (
-    <span aria-hidden className="perk-icon">
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7">{paths[name]}</svg>
-    </span>
-  );
-}
