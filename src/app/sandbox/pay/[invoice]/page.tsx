@@ -17,6 +17,8 @@ async function complete(invoice: string, outcome: "paid" | "failed") {
     const storeId = current.metadata.store_id!;
     const { getConnection } = await import("@/modules/payments");
     const conn = await getConnection(storeId);
+    // Live keys never go through the sandbox (see providerFor); refuse if they somehow do.
+    if (conn.mode !== "test") notFound();
     const body = await sandbox.webhookBody(invoice, { secretToken: conn.webhookSecret });
     await fetch(current.callbackUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch((e) => console.error("[sandbox] webhook", e));
   }

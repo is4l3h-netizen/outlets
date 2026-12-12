@@ -132,14 +132,15 @@ describe("donations (sandbox)", () => {
   it("accepted when every condition holds; suspended automatically when a document expires", async () => {
     const C = await charity();
     await meetAllConditions(C);
-    // Live payment account + a live test donation refunded (simulated: switch the connection to live after a test donation).
+    // Live payment account + a live test donation refunded (simulated: refund a test donation,
+    // then mark the connection and the attempt live; live keys never reach the sandbox).
     const d = await donate(C.store.id, C.campaign.slug, 100);
+    await refundOrder(C.actor, d.orderId, { amountHalalas: 100, idempotencyKey: `r-${uid()}` });
     await withStore(C.store.id, async (tx) => {
       const { paymentConnection, paymentAttempt } = await import("@/db/schema");
       await tx.update(paymentConnection).set({ mode: "live" });
       await tx.update(paymentAttempt).set({ mode: "live" }).where(eq(paymentAttempt.orderId, d.orderId));
     });
-    await refundOrder(C.actor, d.orderId, { amountHalalas: 100, idempotencyKey: `r-${uid()}` });
     const gate = await canActivateCampaign(C.store.id, C.campaign.id);
     expect(gate.checks.filter((c) => !c.ok)).toEqual([]);
     await submitForReview(C.actor, C.campaign.id);
