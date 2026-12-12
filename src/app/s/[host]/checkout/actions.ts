@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { clientIp, storeForHost, requestOrigin } from "@/app/_lib/storefront";
+import { clientIp, storeForHost, storePath, requestOrigin } from "@/app/_lib/storefront";
 import { customerFromSession, sendOtp, SESSION_COOKIE, SESSION_TTL_MS, verifyOtp } from "@/modules/otp";
 import { createOrder } from "@/modules/checkout";
 import { orderAccessToken } from "@/modules/fulfillment";
@@ -44,7 +44,7 @@ export async function placeOrder(host: string, cart: { variantId: string; quanti
       values.idempotencyKey ?? "",
       { verifiedPhone: me?.phone ?? undefined },
     );
-    if (order.paymentMethod === "cod") redirect(`/orders/${orderAccessToken(store.id, order.orderId)}`);
+    if (order.paymentMethod === "cod") redirect(await storePath(`/orders/${orderAccessToken(store.id, order.orderId)}`));
     const pay = await startPayment(store.id, order.orderId, {
       successUrl: `${origin}/orders/${orderAccessToken(store.id, order.orderId)}`,
       backUrl: order.resumeToken ? `${origin}/resume/${order.resumeToken}` : `${origin}/`,
@@ -78,7 +78,7 @@ export async function verifyCheckoutCode(host: string, phone: string, code: stri
   const { store } = await storeForHost(host);
   try {
     const s = await verifyOtp(store.id, phone, code);
-    (await cookies()).set(SESSION_COOKIE, s.token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: SESSION_TTL_MS / 1000, path: "/" });
+    (await cookies()).set(SESSION_COOKIE, s.token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: SESSION_TTL_MS / 1000, path: await storePath("/") });
     return { ok: true };
   } catch (e) {
     return { error: e instanceof AppError ? e.userMessage : "تعذر التحقق" };

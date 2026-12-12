@@ -3,8 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-const store = process.env.E2E_STORE ?? "http://demo.localhost:3000";
-const charity = process.env.E2E_CHARITY ?? "http://charity-demo.localhost:3000";
+const store = process.env.E2E_STORE ?? "http://localhost:3000/demo";
+const charity = process.env.E2E_CHARITY ?? "http://localhost:3000/charity-demo";
 
 async function noCriticalA11y(page: Page) {
   const r = await new AxeBuilder({ page }).analyze();

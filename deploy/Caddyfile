@@ -1,4 +1,5 @@
-# HTTPS for the platform host, every store subdomain and custom domains.
+# HTTPS for the platform host (stores live at /<slug>), old store subdomains
+# (they only redirect to the path form) and custom domains.
 # Certificates are issued on first visit, only for hosts the app confirms
 # (/api/tls-check), so nobody can make the server request certificates for
 # random names.

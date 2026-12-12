@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { clientIp, storeForHost } from "@/app/_lib/storefront";
+import { clientIp, storeBase, storeForHost, storePath } from "@/app/_lib/storefront";
 import { AppError } from "@/lib/errors";
 import { formatSar } from "@/lib/money";
 import { customerFromSession, customerOrders, endSession, sendOtp, SESSION_COOKIE, SESSION_TTL_MS, verifyOtp } from "@/modules/otp";
@@ -30,10 +30,10 @@ async function requestCode(host: string, form: FormData) {
   try {
     sent = await sendOtp(store.id, phone, { ip: await clientIp() });
   } catch (e) {
-    redirect(`/account?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر إرسال الرمز")}`);
+    redirect(`${await storeBase()}/account?error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر إرسال الرمز")}`);
   }
-  (await cookies()).set(PHONE_COOKIE, sent.phone, { httpOnly: true, sameSite: "lax", secure: secure(), maxAge: 600, path: "/" });
-  redirect(`/account?sent=${sent.channel}`);
+  (await cookies()).set(PHONE_COOKIE, sent.phone, { httpOnly: true, sameSite: "lax", secure: secure(), maxAge: 600, path: await storePath("/") });
+  redirect(`${await storeBase()}/account?sent=${sent.channel}`);
 }
 
 async function confirmCode(host: string, form: FormData) {
@@ -41,16 +41,18 @@ async function confirmCode(host: string, form: FormData) {
   const { store } = await storeForHost(host);
   const jar = await cookies();
   const phone = jar.get(PHONE_COOKIE)?.value;
-  if (!phone) redirect("/account");
+  const account = await storePath("/account");
+  if (!phone) redirect(account);
   let session;
   try {
     session = await verifyOtp(store.id, phone, String(form.get("code") ?? ""));
   } catch (e) {
-    redirect(`/account?sent=1&error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر التحقق")}`);
+    redirect(`${account}?sent=1&error=${encodeURIComponent(e instanceof AppError ? e.userMessage : "تعذر التحقق")}`);
   }
-  jar.delete(PHONE_COOKIE);
-  jar.set(SESSION_COOKIE, session.token, { httpOnly: true, sameSite: "lax", secure: secure(), maxAge: SESSION_TTL_MS / 1000, path: "/" });
-  redirect("/account");
+  const path = await storePath("/");
+  jar.delete({ name: PHONE_COOKIE, path });
+  jar.set(SESSION_COOKIE, session.token, { httpOnly: true, sameSite: "lax", secure: secure(), maxAge: SESSION_TTL_MS / 1000, path });
+  redirect(account);
 }
 
 async function logout(host: string) {
@@ -58,8 +60,8 @@ async function logout(host: string) {
   const { store } = await storeForHost(host);
   const jar = await cookies();
   await endSession(store.id, jar.get(SESSION_COOKIE)?.value);
-  jar.delete(SESSION_COOKIE);
-  redirect("/account");
+  jar.delete({ name: SESSION_COOKIE, path: await storePath("/") });
+  redirect(await storePath("/account"));
 }
 
 type Props = { params: Promise<{ host: string }>; searchParams: Promise<{ sent?: string; error?: string }> };
@@ -68,6 +70,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
   const { host } = await params;
   const { sent, error } = await searchParams;
   const { store } = await storeForHost(host);
+  const base = await storeBase();
   const jar = await cookies();
   const me = await customerFromSession(store.id, jar.get(SESSION_COOKIE)?.value);
 
@@ -89,7 +92,7 @@ export default async function AccountPage({ params, searchParams }: Props) {
           <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
             {orders.map((o) => (
               <li key={o.id}>
-                <Link href={`/orders/${o.accessToken}`} className="flex items-center justify-between p-3">
+                <Link href={`${base}/orders/${o.accessToken}`} className="flex items-center justify-between p-3">
                   <span>
                     {o.kind === "donation" ? "تبرع" : "طلب"} #{o.number}
                     <span className="ms-2 text-xs text-stone-600">{o.createdAt.toLocaleDateString("ar-SA")}</span>

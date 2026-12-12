@@ -2,6 +2,7 @@
  * Guest checkout: quote → createOrder (idempotent, reserves stock for 15
  * minutes) → payment (payments module) → resume link valid 24 hours.
  */
+import { enqueueOrderEvent } from "../messaging/order-events";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withStore, type Tx } from "@/db/client";
@@ -244,6 +245,7 @@ export async function createOrder(
         // Confirmed now: stock is taken for good and the store prepares the shipment.
         await commitReservation(tx, o!.id);
         await recordTransition(tx, { storeId, machine: "order", entityId: o!.id, from: null, to: "awaiting_cod", reason: "cod_confirmed", source: "checkout" });
+        await enqueueOrderEvent(tx, storeId, o!.id, "placed");
         return { orderId: o!.id, number, totalHalalas: total, resumeToken: null, existing: false, paymentMethod: "cod" as const };
       }
       await recordTransition(tx, { storeId, machine: "order", entityId: o!.id, from: null, to: "pending_payment", reason: "created", source: "checkout" });

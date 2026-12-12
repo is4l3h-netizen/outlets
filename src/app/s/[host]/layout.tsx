@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { requestOrigin, storeForHost } from "@/app/_lib/storefront";
+import { requestOrigin, storeBase, storeForHost } from "@/app/_lib/storefront";
 import { cookies } from "next/headers";
 import { ConsentLink, StoreAnalytics } from "./_analytics/analytics";
 import { CONSENT_COOKIE } from "@/modules/analytics/events";
+import { paymentModeOf } from "@/modules/payments";
 
 export async function generateMetadata({ params }: { params: Promise<{ host: string }> }): Promise<Metadata> {
   const { store } = await storeForHost((await params).host);
@@ -29,16 +30,23 @@ export async function generateMetadata({ params }: { params: Promise<{ host: str
 
 export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: Promise<{ host: string }> }) {
   const { store } = await storeForHost((await params).host);
+  const base = await storeBase();
+  const paymentMode = store.kind === "commerce" ? await paymentModeOf(store.id) : null;
   const analytics = store.analytics ?? {};
   const measured = Boolean(analytics.ga4Id || analytics.metaPixelId);
   // Rendered on the server so the banner is part of the first paint (no late layout work).
   const c = measured ? (await cookies()).get(CONSENT_COOKIE)?.value : undefined;
   const consent = c === "1" || c === "0" ? c : null;
   return (
-    <div className="flex min-h-dvh flex-col" style={{ ["--brand" as string]: store.theme.primary, ["--accent" as string]: store.theme.accent }}>
+    <div data-store-base={base} className="flex min-h-dvh flex-col" style={{ ["--brand" as string]: store.theme.primary, ["--accent" as string]: store.theme.accent }}>
+      {paymentMode === "test" && (
+        <p role="note" className="bg-amber-100 px-4 py-1.5 text-center text-xs font-semibold text-amber-900">
+          متجر في وضع التجربة: الدفع تجريبي ولا تُحصَّل أي مبالغ، والطلبات لا تُشحن.
+        </p>
+      )}
       <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2">
-          <Link href="/" className="flex min-h-11 items-center gap-2 text-lg font-bold" style={{ color: "var(--brand)" }}>
+          <Link href={base || "/"} className="flex min-h-11 items-center gap-2 text-lg font-bold" style={{ color: "var(--brand)" }}>
             <span aria-hidden className="grid size-8 place-items-center rounded-lg text-sm text-white" style={{ background: "var(--brand)" }}>
               {store.name.ar.trim().charAt(0)}
             </span>
@@ -46,7 +54,7 @@ export default async function StoreLayout({ children, params }: { children: Reac
           </Link>
           <div className="flex items-center gap-2">
             {store.kind === "charity" && <span className="badge">جمعية</span>}
-            <Link href="/account" className="btn-ghost text-sm">
+            <Link href={`${base}/account`} className="btn-ghost text-sm">
               <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" strokeLinecap="round" /></svg>
               حسابي
             </Link>

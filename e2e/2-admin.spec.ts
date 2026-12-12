@@ -1,6 +1,13 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { totpCode } from "../src/lib/totp";
+
+/** Dashboard section by name: bottom bar on phones, else the "المزيد" sheet (or the sidebar on desktop). */
+async function openSection(page: Page, name: string) {
+  const link = page.getByRole("link", { name, exact: true });
+  if (!(await link.first().isVisible())) await page.getByRole("button", { name: "المزيد" }).click();
+  await link.first().click();
+}
 
 // Runs after 1-purchase.spec.ts (workers: 1, files in name order) so the store has paid orders.
 test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }) => {
@@ -19,8 +26,8 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
     await page.getByLabel(/الرمز من تطبيق/).fill(totpCode(process.env.E2E_TOTP_SECRET!));
     await page.getByRole("button", { name: "تحقق" }).click();
   }
-  await expect(page.getByText("طلبات اليوم المدفوعة")).toBeVisible();
-  await page.getByRole("link", { name: "الطلبات" }).click();
+  await expect(page.getByText("طلبات مدفوعة اليوم")).toBeVisible();
+  await openSection(page, "الطلبات");
   await expect(page.getByRole("heading", { name: "الطلبات" })).toBeVisible();
   // Open a paid physical order and buy a label at the first quoted rate.
   await page.locator("tr", { hasText: "مدفوع" }).filter({ hasText: "شراء" }).locator("a").first().click();
@@ -37,7 +44,7 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
     await expect(page.getByText(/مسترد/).first()).toBeVisible();
   }
   // AI draft from the merchant's keywords (+ optional photo) → review → save with the photo attached.
-  await page.getByRole("link", { name: "المنتجات" }).click();
+  await openSection(page, "المنتجات");
   const png = await sharp({ create: { width: 800, height: 800, channels: 3, background: "#222" } }).png().toBuffer();
   await page.locator('input[name="aiImage"]').setInputFiles({ name: "abaya.png", mimeType: "image/png", buffer: png });
   await page.getByLabel("الكلمات المفتاحية").fill("مبخرة نحاسية، عود، بخور");
@@ -59,7 +66,7 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   await expect(page.getByLabel("معرّف رقم الهاتف (Phone number ID)")).toBeVisible();
 
   // SEO/AEO: AI suggestion for a product, review, save; per-store robots, sitemap, llms.txt and JSON-LD.
-  await page.getByRole("link", { name: "الظهور في البحث" }).click();
+  await openSection(page, "الظهور في البحث");
   await expect(page.getByRole("heading", { name: "تقرير المنتجات" })).toBeVisible();
   await page.getByRole("link", { name: "تحسين" }).first().click();
   await page.getByRole("button", { name: "اقترح بالذكاء الاصطناعي" }).click();
@@ -68,21 +75,25 @@ test("owner logs in, sets up TOTP, sees orders and refunds one", async ({ page }
   await page.getByRole("button", { name: "حفظ" }).click();
   await expect(page.getByText("تم الحفظ.")).toBeVisible();
 
-  // Node can't resolve *.localhost, so fetch the store files through the browser.
-  const host = "http://demo.localhost:3000";
+  // Stores live at <platform>/<slug>; crawlers read robots.txt at the host root.
+  const host = "http://localhost:3000/demo";
   const fetchText = async (url: string) => (await page.goto(url))!.text();
-  const robots = await fetchText(`${host}/robots.txt`);
+  const robots = await fetchText("http://localhost:3000/robots.txt");
   expect(robots).toContain("User-agent: GPTBot");
+  expect(robots).toContain("Disallow: /*/checkout");
   expect(robots).toContain(`Sitemap: ${host}/sitemap.xml`);
   const sitemap = await fetchText(`${host}/sitemap.xml`);
   const loc = sitemap.match(/<loc>([^<]*\/p\/[^<]+)<\/loc>/)?.[1];
   expect(loc).toBeTruthy();
   expect(await fetchText(`${host}/llms.txt`)).toContain("## المنتجات");
-  const html = await fetchText(loc!.replace(/^https?:\/\/[^/]+/, host));
+  expect(loc!.startsWith(`${host}/p/`)).toBe(true);
+  const html = await fetchText(loc!);
   expect(html).toContain('"@type":"Product"');
-  expect(html).toContain('rel="canonical"');
+  expect(html).toContain(`rel="canonical" href="${loc}"`);
+  // (Old-subdomain → path redirect is covered in test/routing.test.ts: locally both share
+  // localhost:3000, so Next turns the redirect into a relative one.)
   await page.goto("/admin");
 
-  await page.getByRole("link", { name: "سجل التدقيق" }).click();
+  await openSection(page, "سجل التدقيق");
   await expect(page.getByText("member.added").first()).toBeVisible();
 });

@@ -6,7 +6,7 @@ const schema = z.object({
   DATABASE_MIGRATOR_URL: z.string().default("postgres://postgres@localhost:5432/platform"),
   /** Base URL of the platform (dashboard + webhook receiver). */
   PLATFORM_URL: z.string().default("http://localhost:3000"),
-  /** Stores get <slug>.<ROOT_DOMAIN>. In dev, *.localhost resolves to 127.0.0.1. */
+  /** Stores are served at <PLATFORM_URL>/<slug>; the old <slug>.<ROOT_DOMAIN> subdomain redirects there. */
   ROOT_DOMAIN: z.string().default("localhost:3000"),
   /** 32-byte base64 master key for envelope encryption of provider secrets. */
   MASTER_KEY: z.string().default("ZGV2LW9ubHktbWFzdGVyLWtleS0zMi1ieXRlcyEhISE="),
@@ -31,6 +31,12 @@ const schema = z.object({
   AI_DRIVER: z.enum(["fake", "live"]).default("fake"),
   /** AI drafts per store per calendar month. */
   AI_MONTHLY_LIMIT: z.coerce.number().int().default(200),
+  /** Outgoing email, e.g. smtps://user:pass@smtp.zoho.sa:465. Unset → messages go to STORAGE_DIR/outbox. */
+  SMTP_URL: z.string().optional(),
+  /** Sender address on a domain whose SPF/DKIM allow the SMTP provider, e.g. no-reply@outlets.sa. */
+  MAIL_FROM: z.string().optional(),
+  /** Sender name when a message has no store (the store's name is used otherwise). */
+  MAIL_FROM_NAME: z.string().default("Outlets"),
   NODE_ENV: z.string().default("development"),
 });
 
